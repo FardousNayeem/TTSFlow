@@ -3,6 +3,7 @@ export default {
   ignoreFiles: [
     'node_modules',
     'build',
+    'docs',
     'package.json',
     'package-lock.json',
     'web-ext-config.mjs',

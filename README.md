@@ -12,6 +12,19 @@ Press **Start Playing**, put your headphones on, and let TTSFlow handle the rest
 
 ---
 
+## Screenshots
+
+<img src="docs/screenshots/reading.webp" alt="TTSFlow reading a chapter with the current sentence highlighted" width="100%">
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/popup.webp" alt="TTSFlow toolbar popup" width="100%"><br>The toolbar popup: start playing, open settings or clear the cache</td>
+    <td width="50%"><img src="docs/screenshots/settings.webp" alt="TTSFlow settings page" width="100%"><br>Settings for speed, pitch, chapter behaviour and voices</td>
+  </tr>
+</table>
+
+---
+
 ## 📖 Read. Listen. Keep going.
 
 TTSFlow turns long web-novel sessions into a continuous listening experience.
