@@ -92,6 +92,9 @@ async function route(request, sender) {
     case 'TTSFLOW_PIPER_DOWNLOAD':
       return Piper.download(request.voiceId, tabId);
 
+    case 'TTSFLOW_PIPER_ADD_CUSTOM':
+      return Piper.addCustom({ voiceId: request.voiceId, name: request.name });
+
     case 'TTSFLOW_PIPER_REMOVE':
       return Piper.remove(request.voiceId);
 

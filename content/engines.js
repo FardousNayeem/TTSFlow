@@ -356,6 +356,8 @@
      =================================================================== */
 
   const ERROR_RULES = [
+    [/custom voice rejected/i,
+      'That file is not a voice TTSFlow can run. It must be a Piper-format .onnx voice with its matching .onnx.json.'],
     [/indices element out of data bounds|OrtRun|Gather node|phoneme/i,
       'This voice could not pronounce part of that sentence.'],
     [/QuotaExceeded|quota|no space|storage is full/i,

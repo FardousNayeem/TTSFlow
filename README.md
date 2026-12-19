@@ -41,6 +41,8 @@ It can:
 * **Preview any voice before you commit to it**
 * **Use your system's voices**
 * **Use offline neural Piper voices**, including multi-speaker models with hundreds of voices in one download
+* **Add your own Piper-format voice** from a web address or a file
+* **Preview any voice** before you pick it, right in the reader
 * **Pick voices in your own language first**, from the page's and your browser's languages
 * **Keep the screen on while reading**, so a phone doesn't lock and pause the voice (optional)
 * **Keep neural speech processing on your own machine**

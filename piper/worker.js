@@ -12192,9 +12192,10 @@ var _TtsSession = class _TtsSession2 {
       }
     }
     const path = PATH_MAP[this.voiceId];
-    const modelConfigBlob = await getBlob(`${HF_BASE}/${path}.json`);
+    const custom = globalThis.__ttsflowCustomVoice ? await globalThis.__ttsflowCustomVoice(this.voiceId) : null;
+    const modelConfigBlob = custom ? custom.config : await getBlob(`${HF_BASE}/${path}.json`);
     __privateSet(this, _modelConfig, JSON.parse(await modelConfigBlob.text()));
-    const modelBlob = await getBlob(
+    const modelBlob = custom ? custom.model : await getBlob(
       `${HF_BASE}/${path}`,
       __privateGet(this, _progressCallback)
     );
@@ -12435,7 +12436,7 @@ async function getSession(voiceId) {
   sessionVoiceId = voiceId;
   return session;
 }
-var SERIALIZED = /* @__PURE__ */ new Set(["synth", "remove", "flush"]);
+var SERIALIZED = /* @__PURE__ */ new Set(["synth", "remove", "flush", "addCustom"]);
 var queue = Promise.resolve();
 function serialize(job) {
   const run = queue.then(job, job);
@@ -12452,6 +12453,45 @@ function resetSession() {
   sessionVoiceId = null;
   TtsSession._instance = null;
 }
+var CUSTOM_DIR = "ttsflow-custom";
+var CUSTOM_ID = /^custom-[a-z0-9-]{1,80}$/;
+async function customDir() {
+  const root = await navigator.storage.getDirectory();
+  return root.getDirectoryHandle(CUSTOM_DIR, { create: true });
+}
+async function readCustomIndex() {
+  try {
+    const dir = await customDir();
+    const file = await (await dir.getFileHandle("index.json")).getFile();
+    const list = JSON.parse(await file.text());
+    return Array.isArray(list) ? list : [];
+  } catch (e) {
+    return [];
+  }
+}
+async function writeCustomIndex(list) {
+  const dir = await customDir();
+  const handle = await dir.getFileHandle("index.json", { create: true });
+  const writable = await handle.createWritable();
+  await writable.write(JSON.stringify(list));
+  await writable.close();
+}
+async function customFiles(voiceId) {
+  const dir = await customDir();
+  const model = await (await dir.getFileHandle(`${voiceId}.onnx`)).getFile();
+  const config = await (await dir.getFileHandle(`${voiceId}.onnx.json`)).getFile();
+  return { model, config };
+}
+async function deleteCustomFiles(voiceId) {
+  const dir = await customDir();
+  for (const name of [`${voiceId}.onnx`, `${voiceId}.onnx.json`]) {
+    try {
+      await dir.removeEntry(name);
+    } catch (e) {
+    }
+  }
+}
+globalThis.__ttsflowCustomVoice = async (voiceId) => CUSTOM_ID.test(String(voiceId)) ? customFiles(voiceId) : null;
 var handlers = {
   // Voice catalogue joined with what is actually on disk. Sizes come from
   // the catalogue's per-file metadata so the UI can show them before
@@ -12476,7 +12516,40 @@ var handlers = {
         installed: installed.has(voice.key)
       };
     });
-    return { voices: list };
+    const custom = (await readCustomIndex()).map((voice) => ({ ...voice, installed: true, custom: true }));
+    return { voices: [...custom, ...list] };
+  },
+  // The settings page has written the files; prove they are a voice this
+  // engine can run by speaking a short sentence, then list it. Anything
+  // that fails is removed again rather than left as a broken entry.
+  async addCustom({ voiceId, name }) {
+    if (!CUSTOM_ID.test(String(voiceId))) throw new Error("invalid custom voice id");
+    let entry;
+    try {
+      const { model, config } = await customFiles(voiceId);
+      const meta = JSON.parse(await config.text());
+      resetSession();
+      const test = await getSession(voiceId);
+      globalThis.__ttsflowSpeakerId = 0;
+      await test.predict("Hello.");
+      entry = {
+        id: voiceId,
+        name: String(name || meta.dataset || "Custom voice").slice(0, 60),
+        quality: String(meta.audio && meta.audio.quality || "custom"),
+        languageCode: String(meta.language && meta.language.code || meta.espeak && meta.espeak.voice || ""),
+        languageName: String(meta.language && meta.language.name_english || ""),
+        bytes: model.size + config.size,
+        speakers: Math.max(1, meta.num_speakers || 1)
+      };
+    } catch (error) {
+      resetSession();
+      await deleteCustomFiles(voiceId);
+      throw new Error(`custom voice rejected: ${error && error.message || error}`);
+    }
+    const index = (await readCustomIndex()).filter((v) => v.id !== voiceId);
+    index.unshift(entry);
+    await writeCustomIndex(index);
+    return { voice: { ...entry, installed: true, custom: true } };
   },
   async download({ voiceId }) {
     await download(voiceId, progressReporter(voiceId));
@@ -12484,12 +12557,23 @@ var handlers = {
   },
   async remove({ voiceId }) {
     if (sessionVoiceId === voiceId) resetSession();
-    await remove(voiceId);
+    if (CUSTOM_ID.test(String(voiceId))) {
+      await deleteCustomFiles(voiceId);
+      await writeCustomIndex((await readCustomIndex()).filter((v) => v.id !== voiceId));
+    } else {
+      await remove(voiceId);
+    }
     return { voiceId };
   },
+  // "Delete all voices" includes custom ones.
   async flush() {
     resetSession();
     await flush();
+    try {
+      const root = await navigator.storage.getDirectory();
+      await root.removeEntry(CUSTOM_DIR, { recursive: true });
+    } catch (e) {
+    }
     return {};
   },
   // Returns raw WAV bytes; the background page turns them into audio.

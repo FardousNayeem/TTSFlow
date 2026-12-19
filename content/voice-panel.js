@@ -193,6 +193,8 @@
       const reply = await bg('TTSFLOW_PIPER_REMOVE', { voiceId });
       if (reply && !reply.error) {
         if (voice) voice.installed = false;
+        // A custom voice has no catalogue entry to return to.
+        if (voice && voice.custom) this.piperVoices = this.piperVoices.filter((v) => v.id !== voiceId);
         // Fall back to a system voice if the active one was just deleted.
         if (this.selection.engine === 'piper' && this.selection.voiceId === voiceId) {
           this.fallBackToSystem();
@@ -323,6 +325,7 @@
           if (!window.confirm(`Delete all ${count} downloaded voices (${mb(bytes)})?`)) return;
           await bg('TTSFLOW_PIPER_FLUSH');
           this.piperVoices.forEach((v) => (v.installed = false));
+          this.piperVoices = this.piperVoices.filter((v) => !v.custom);
           if (this.selection.engine === 'piper') this.fallBackToSystem();
           this.onNotice('Deleted all downloaded voices.');
           this.render();
@@ -479,7 +482,8 @@
     piperRow(voice) {
       const selected = this.selection.engine === 'piper' && this.selection.voiceId === voice.id;
       const speakers = (voice.speakers || 1) > 1 ? ` · ${voice.speakers} speakers` : '';
-      const meta = `${voice.languageCode} · ${voice.quality} · ${mb(voice.bytes)}${speakers}`;
+      const custom = voice.custom ? ' · custom' : '';
+      const meta = `${voice.languageCode} · ${voice.quality} · ${mb(voice.bytes)}${speakers}${custom}`;
       const { el, body } = this.rowShell(voice.name, meta, selected);
       el.dataset.voiceId = voice.id;
 

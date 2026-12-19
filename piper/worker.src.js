@@ -77,7 +77,7 @@ async function getSession(voiceId) {
    reads stay off the queue, so fetching a 60MB voice never blocks playback.
    ------------------------------------------------------------------------- */
 
-const SERIALIZED = new Set(['synth', 'remove', 'flush']);
+const SERIALIZED = new Set(['synth', 'remove', 'flush', 'addCustom']);
 
 let queue = Promise.resolve();
 
@@ -96,6 +96,64 @@ function resetSession() {
   sessionVoiceId = null;
   TtsSession._instance = null;
 }
+
+/* -------------------------------------------------------------------------
+   Custom voices
+
+   Piper-format voices the reader added from a web address or a file. The
+   settings page writes the model and its config into the "ttsflow-custom"
+   folder of the extension's private storage (OPFS), named after the voice
+   id; an index.json there lists them. The patched library asks the hook
+   below for their files instead of its own catalogue.
+   ------------------------------------------------------------------------- */
+
+const CUSTOM_DIR = 'ttsflow-custom';
+const CUSTOM_ID = /^custom-[a-z0-9-]{1,80}$/;
+
+async function customDir() {
+  const root = await navigator.storage.getDirectory();
+  return root.getDirectoryHandle(CUSTOM_DIR, { create: true });
+}
+
+async function readCustomIndex() {
+  try {
+    const dir = await customDir();
+    const file = await (await dir.getFileHandle('index.json')).getFile();
+    const list = JSON.parse(await file.text());
+    return Array.isArray(list) ? list : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+async function writeCustomIndex(list) {
+  const dir = await customDir();
+  const handle = await dir.getFileHandle('index.json', { create: true });
+  const writable = await handle.createWritable();
+  await writable.write(JSON.stringify(list));
+  await writable.close();
+}
+
+async function customFiles(voiceId) {
+  const dir = await customDir();
+  const model = await (await dir.getFileHandle(`${voiceId}.onnx`)).getFile();
+  const config = await (await dir.getFileHandle(`${voiceId}.onnx.json`)).getFile();
+  return { model, config };
+}
+
+async function deleteCustomFiles(voiceId) {
+  const dir = await customDir();
+  for (const name of [`${voiceId}.onnx`, `${voiceId}.onnx.json`]) {
+    try {
+      await dir.removeEntry(name);
+    } catch (e) {
+      /* already gone */
+    }
+  }
+}
+
+globalThis.__ttsflowCustomVoice = async (voiceId) =>
+  CUSTOM_ID.test(String(voiceId)) ? customFiles(voiceId) : null;
 
 const handlers = {
   // Voice catalogue joined with what is actually on disk. Sizes come from
@@ -123,7 +181,41 @@ const handlers = {
       };
     });
 
-    return { voices: list };
+    const custom = (await readCustomIndex()).map((voice) => ({ ...voice, installed: true, custom: true }));
+    return { voices: [...custom, ...list] };
+  },
+
+  // The settings page has written the files; prove they are a voice this
+  // engine can run by speaking a short sentence, then list it. Anything
+  // that fails is removed again rather than left as a broken entry.
+  async addCustom({ voiceId, name }) {
+    if (!CUSTOM_ID.test(String(voiceId))) throw new Error('invalid custom voice id');
+    let entry;
+    try {
+      const { model, config } = await customFiles(voiceId);
+      const meta = JSON.parse(await config.text());
+      resetSession();
+      const test = await getSession(voiceId);
+      globalThis.__ttsflowSpeakerId = 0;
+      await test.predict('Hello.');
+      entry = {
+        id: voiceId,
+        name: String(name || meta.dataset || 'Custom voice').slice(0, 60),
+        quality: String((meta.audio && meta.audio.quality) || 'custom'),
+        languageCode: String((meta.language && meta.language.code) || (meta.espeak && meta.espeak.voice) || ''),
+        languageName: String((meta.language && meta.language.name_english) || ''),
+        bytes: model.size + config.size,
+        speakers: Math.max(1, meta.num_speakers || 1)
+      };
+    } catch (error) {
+      resetSession();
+      await deleteCustomFiles(voiceId);
+      throw new Error(`custom voice rejected: ${(error && error.message) || error}`);
+    }
+    const index = (await readCustomIndex()).filter((v) => v.id !== voiceId);
+    index.unshift(entry);
+    await writeCustomIndex(index);
+    return { voice: { ...entry, installed: true, custom: true } };
   },
 
   async download({ voiceId }) {
@@ -133,13 +225,25 @@ const handlers = {
 
   async remove({ voiceId }) {
     if (sessionVoiceId === voiceId) resetSession();
-    await remove(voiceId);
+    if (CUSTOM_ID.test(String(voiceId))) {
+      await deleteCustomFiles(voiceId);
+      await writeCustomIndex((await readCustomIndex()).filter((v) => v.id !== voiceId));
+    } else {
+      await remove(voiceId);
+    }
     return { voiceId };
   },
 
+  // "Delete all voices" includes custom ones.
   async flush() {
     resetSession();
     await flush();
+    try {
+      const root = await navigator.storage.getDirectory();
+      await root.removeEntry(CUSTOM_DIR, { recursive: true });
+    } catch (e) {
+      /* none added */
+    }
     return {};
   },
 

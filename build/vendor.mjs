@@ -82,10 +82,15 @@ console.log(`copied   ort-wasm-simd.wasm  ${mb(fs.statSync(ortWasm).size)}`);
       have and ORT failed with "indices element out of data bounds". Ids
       outside the voice's own range are dropped before inference: one rare
       phoneme goes missing instead of the whole sentence.
+
+   e) The library only loads voices from its own catalogue. A hook lets the
+      worker hand it a custom voice's model and config from TTSFlow's own
+      storage instead (see "Custom voices" in piper/worker.src.js).
    --------------------------------------------------------------------- */
 
 const applied = {
-  threads: 0, onnxBase: 0, wasmBase: 0, speaker: 0, phonemeLet: 0, phonemeRange: 0
+  threads: 0, onnxBase: 0, wasmBase: 0, speaker: 0, phonemeLet: 0, phonemeRange: 0,
+  customConfig: 0, customModel: 0
 };
 
 const localizeLibrary = {
@@ -150,6 +155,22 @@ const localizeLibrary = {
         ].join('\n')
       );
       if (out !== phonemeRange) applied.phonemeRange++;
+
+      // (e) Custom voices come from the worker's hook — see above.
+      const customConfig = out;
+      out = out.replaceAll(
+        'const modelConfigBlob = await getBlob(`${HF_BASE}/${path}.json`);',
+        'const custom = globalThis.__ttsflowCustomVoice ? await globalThis.__ttsflowCustomVoice(this.voiceId) : null;\n' +
+          '    const modelConfigBlob = custom ? custom.config : await getBlob(`${HF_BASE}/${path}.json`);'
+      );
+      if (out !== customConfig) applied.customConfig++;
+
+      const customModel = out;
+      out = out.replaceAll(
+        'const modelBlob = await getBlob(',
+        'const modelBlob = custom ? custom.model : await getBlob('
+      );
+      if (out !== customModel) applied.customModel++;
 
       return { contents: out, loader: 'js' };
     });

@@ -323,7 +323,8 @@ function voiceRow(voice) {
   const meta = document.createElement('span');
   const active = settings.engine === 'piper' && settings.voiceId === voice.id;
   const speakers = voice.speakers > 1 ? ` · ${voice.speakers} speakers` : '';
-  meta.textContent = `${voice.languageCode} · ${voice.quality} · ${mb(voice.bytes)}${speakers}${active ? ' · in use' : ''}`;
+  const custom = voice.custom ? ' · custom' : '';
+  meta.textContent = `${voice.languageCode} · ${voice.quality} · ${mb(voice.bytes)}${speakers}${custom}${active ? ' · in use' : ''}`;
   info.append(name, meta);
 
   // Multi-speaker models are many voices in one download. Pick one here;
@@ -431,6 +432,188 @@ async function downloadVoice(voice) {
 }
 
 /* ---------------------------------------------------------------------
+   Custom voices
+
+   Any Piper-format voice, from a web address or from files. The settings
+   file is checked first, so a wrong link fails in a second rather than
+   after a 60 MB download. The files are written into the extension's
+   private storage, then the background engine reads a test sentence with
+   them before the voice is listed.
+   --------------------------------------------------------------------- */
+
+const CUSTOM_DIR = 'ttsflow-custom';
+const MAX_MODEL_BYTES = 600 * 1048576;
+
+// A message meant for the reader as-is, not one to translate.
+class Plain extends Error {}
+
+// Hugging Face and GitHub "view" links point at a web page, not the file.
+function directUrl(text) {
+  let url;
+  try {
+    url = new URL(text.trim());
+  } catch (e) {
+    throw new Plain('That is not a valid web address.');
+  }
+  if (url.protocol !== 'https:') throw new Plain('Use an https:// address.');
+  if (url.hostname === 'huggingface.co') url.pathname = url.pathname.replace('/blob/', '/resolve/');
+  if (url.hostname === 'github.com') url.pathname = url.pathname.replace('/blob/', '/raw/');
+  return url.href;
+}
+
+// Accepts a Piper config, fills in what older ones leave out, and refuses
+// what this engine cannot run. Returns the config to store.
+function checkPiperConfig(text) {
+  let config;
+  try {
+    config = JSON.parse(text);
+  } catch (e) {
+    throw new Plain('The settings file is not valid JSON. It should be the voice\'s .onnx.json file.');
+  }
+  const isPiper = config && typeof config === 'object' &&
+    config.audio && config.audio.sample_rate && config.phoneme_id_map;
+  if (!isPiper) throw new Plain('That settings file is not from a Piper voice.');
+  if (config.phoneme_type && config.phoneme_type !== 'espeak') {
+    throw new Plain(`This voice uses "${config.phoneme_type}" phonemes, which TTSFlow cannot run. Only espeak-based Piper voices work.`);
+  }
+  if (!config.espeak || !config.espeak.voice) {
+    throw new Plain('That settings file does not name an espeak voice, so TTSFlow cannot pronounce text with it.');
+  }
+  config.inference = { noise_scale: 0.667, length_scale: 1, noise_w: 0.8, ...(config.inference || {}) };
+  return config;
+}
+
+async function fetchChecked(url, onProgress) {
+  let response;
+  try {
+    response = await fetch(url);
+  } catch (e) {
+    throw new Error(`NetworkError: ${e.message}`);
+  }
+  if (!response.ok) {
+    throw new Plain(response.status === 404
+      ? 'Nothing was found at that address.'
+      : `The server refused the download (HTTP ${response.status}).`);
+  }
+  const total = Number(response.headers.get('content-length')) || 0;
+  if (total > MAX_MODEL_BYTES) throw new Plain('That file is too large to be a Piper voice.');
+  if (!onProgress || !response.body) return response.blob();
+
+  const reader = response.body.getReader();
+  const chunks = [];
+  let loaded = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    loaded += value.length;
+    if (loaded > MAX_MODEL_BYTES) throw new Plain('That file is too large to be a Piper voice.');
+    onProgress(loaded, total);
+  }
+  return new Blob(chunks);
+}
+
+async function writeCustomFile(name, data) {
+  const root = await navigator.storage.getDirectory();
+  const dir = await root.getDirectoryHandle(CUSTOM_DIR, { create: true });
+  const handle = await dir.getFileHandle(name, { create: true });
+  const writable = await handle.createWritable();
+  await writable.write(data);
+  await writable.close();
+}
+
+function newCustomId(label) {
+  const slug = String(label || 'voice').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'voice';
+  return `custom-${slug}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function customMode() {
+  return document.querySelector('input[name="custom-mode"]:checked').value;
+}
+
+function customProgress(text) {
+  $('custom-progress').textContent = text;
+}
+
+async function addCustomVoice() {
+  const button = $('custom-add');
+  const typedName = $('custom-name').value.trim();
+  button.disabled = true;
+
+  try {
+    let model;
+    let configText;
+    let label = typedName;
+
+    if (customMode() === 'url') {
+      const raw = $('custom-url').value;
+      if (!raw.trim()) throw new Plain('Paste the address of the voice\'s .onnx file.');
+      const modelUrl = directUrl(raw);
+      const configUrl = $('custom-config-url').value.trim()
+        ? directUrl($('custom-config-url').value)
+        : `${modelUrl.split('?')[0]}.json`;
+
+      customProgress('Checking the settings file…');
+      configText = await (await fetchChecked(configUrl)).text();
+      const config = checkPiperConfig(configText);
+      configText = JSON.stringify(config);
+      label = label || config.dataset || decodeURIComponent(modelUrl.split('/').pop().replace(/\.onnx.*$/, ''));
+
+      model = await fetchChecked(modelUrl, (loaded, total) => {
+        customProgress(total
+          ? `Downloading… ${Math.round((loaded / total) * 100)}% of ${mb(total)}`
+          : `Downloading… ${mb(loaded)}`);
+      });
+    } else {
+      const files = Array.from($('custom-files').files || []);
+      model = files.find((f) => f.name.toLowerCase().endsWith('.onnx'));
+      const configFile = files.find((f) => f.name.toLowerCase().endsWith('.json'));
+      if (!model || !configFile) throw new Plain('Choose both files: the .onnx model and its .onnx.json settings file.');
+      if (model.size > MAX_MODEL_BYTES) throw new Plain('That file is too large to be a Piper voice.');
+      const config = checkPiperConfig(await configFile.text());
+      configText = JSON.stringify(config);
+      label = label || config.dataset || model.name.replace(/\.onnx$/i, '');
+    }
+
+    if (model.size < 100 * 1024) throw new Plain('That file is too small to be a voice model.');
+
+    const voiceId = newCustomId(label);
+    customProgress('Saving…');
+    await writeCustomFile(`${voiceId}.onnx`, model);
+    await writeCustomFile(`${voiceId}.onnx.json`, configText);
+
+    customProgress('Testing the voice…');
+    const reply = await bg('TTSFLOW_PIPER_ADD_CUSTOM', { voiceId, name: label });
+    if (reply.error || !reply.voice) throw new Error(reply.error || 'custom voice rejected');
+
+    piperVoices = [reply.voice, ...piperVoices.filter((v) => v.id !== reply.voice.id)];
+    $('custom-url').value = '';
+    $('custom-config-url').value = '';
+    $('custom-files').value = '';
+    $('custom-name').value = '';
+    customProgress('');
+    renderVoices();
+    status(`Added ${reply.voice.name}. Press Use to read with it.`);
+  } catch (error) {
+    customProgress('');
+    status(error instanceof Plain ? error.message : `Could not add the voice. ${TTSFlow.friendlyError(error)}`, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function bindCustomVoice() {
+  for (const radio of document.querySelectorAll('input[name="custom-mode"]')) {
+    radio.addEventListener('change', () => {
+      const url = customMode() === 'url';
+      $('custom-url-pane').hidden = !url;
+      $('custom-file-pane').hidden = url;
+    });
+  }
+  $('custom-add').addEventListener('click', addCustomVoice);
+}
+
+/* ---------------------------------------------------------------------
    First run
 
    Most readers never find the neural voices, which are the best thing
@@ -513,6 +696,8 @@ async function removeVoice(voice) {
     return;
   }
   voice.installed = false;
+  // A custom voice has no catalogue entry to fall back to: it is gone.
+  if (voice.custom) piperVoices = piperVoices.filter((v) => v.id !== voice.id);
   // Do not leave the reader pointed at a voice that is no longer there.
   if (settings.engine === 'piper' && settings.voiceId === voice.id) {
     await save({ engine: 'native', voiceId: '', voiceName: $('system-voice').value || '' });
@@ -653,6 +838,7 @@ async function init() {
       return;
     }
     piperVoices.forEach((v) => (v.installed = false));
+    piperVoices = piperVoices.filter((v) => !v.custom);
     if (settings.engine === 'piper') {
       await save({ engine: 'native', voiceId: '', voiceName: $('system-voice').value || '' });
     }
@@ -661,6 +847,7 @@ async function init() {
   });
 
   $('clear-cache').addEventListener('click', clearCache);
+  bindCustomVoice();
 
   refreshCacheSummary();
   loadPiperVoices();

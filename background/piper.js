@@ -405,6 +405,12 @@ globalThis.TTSFlowPiper = (() => {
     return downloads.size > 0;
   }
 
+  // Files are already in place (the settings page wrote them); the worker
+  // checks they are a working voice and lists it.
+  function addCustom({ voiceId, name }) {
+    return call('addCustom', { voiceId, name });
+  }
+
   async function remove(voiceId) {
     for (const key of [...synthCache.keys()]) {
       if (key.startsWith(`${voiceId}\u0000`)) synthCache.delete(key);
@@ -446,7 +452,7 @@ globalThis.TTSFlowPiper = (() => {
   return {
     speak, pause, resume, stop, setRate,
     previewVoice, stopPreview, PREVIEW_TEXT,
-    list, download, remove, flush,
+    list, download, remove, flush, addCustom,
     clearAudioCache, shutdown, isBusy, isListener
   };
 })();
