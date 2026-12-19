@@ -864,11 +864,16 @@
         );
         return;
       }
-      // A neural voice that fails mid-chapter should not strand the reader.
-      if (settings.engine === 'piper') {
-        toast(`TTSFlow: neural voice failed (${(info && info.error) || 'unknown'}). Using a system voice.`);
-        switchEngine('native');
-        playCurrentSentence();
+      // A neural voice that fails on one sentence reads that sentence with
+      // a system voice and then carries on. It used to switch the saved
+      // voice to a system one for good, so a single odd character cost
+      // you your neural voice and every setting that went with it.
+      if (settings.engine === 'piper' && candidate === piperEngine) {
+        if (!neuralFailureNoted) {
+          neuralFailureNoted = true;
+          toast(`TTSFlow: the neural voice could not read a sentence (${(info && info.error) || 'unknown error'}). Reading it with a system voice.`);
+        }
+        speakWithSystemVoice();
         return;
       }
       toast('TTSFlow: playback error.');
@@ -877,10 +882,15 @@
 
   // voiceName is shared by both engines, so after a neural voice it holds
   // that voice's name ("Amy"), which no system voice answers to.
-  // Falls back by the page's language first, then the browser's, then
-  // English: a Vietnamese chapter used to get an English voice.
   function ensureSystemVoiceName(voices) {
     if (!voices.length || voices.some((v) => v.name === settings.voiceName)) return;
+    settings.voiceName = pickSystemVoiceName(voices);
+  }
+
+  // Picks by the page's language first, then the browser's, then English:
+  // a Vietnamese chapter used to get an English voice.
+  function pickSystemVoiceName(voices) {
+    if (!voices.length) return '';
     const wanted = NS.preferredLanguages(document.documentElement.lang);
     let preferred = null;
     for (const lang of wanted) {
@@ -888,16 +898,25 @@
       preferred = matching.find((v) => v.default) || matching[0];
       if (preferred) break;
     }
-    settings.voiceName = (preferred || voices.find((v) => v.default) || voices[0]).name;
+    return (preferred || voices.find((v) => v.default) || voices[0]).name;
   }
 
-  function switchEngine(id) {
-    const previous = activeEngine();
-    if (previous) previous.stop();
-    settings.engine = id;
-    if (id === 'native') ensureSystemVoiceName(nativeEngine.synth.getVoices());
-    saveSettings();
-    if (voicePanel) voicePanel.setSelection(currentSelection());
+  // One sentence through a system voice, leaving settings alone. When it
+  // ends, the shared onended moves on and the next sentence goes back to
+  // the neural voice.
+  let neuralFailureNoted = false;
+  let systemFallback = false;
+
+  function speakWithSystemVoice() {
+    if (!isPlaying || !nativeEngine) return;
+    const text = sentences[currentIndex];
+    if (!text) return;
+    systemFallback = true;
+    const voices = nativeEngine.synth.getVoices();
+    const voiceName = voices.some((v) => v.name === settings.voiceName)
+      ? settings.voiceName
+      : pickSystemVoiceName(voices);
+    nativeEngine.speak(text, { ...speakOptions(), voiceName });
   }
 
   /* ---------------------------------------------------------------------
@@ -1467,7 +1486,10 @@
     setPlayPauseIcon();
 
     if (!isPlaying) {
-      activeEngine().pause();
+      // A sentence on its system-voice fallback is the native engine's,
+      // and pausing only the neural engine left it talking.
+      if (systemFallback) nativeEngine.stop();
+      else activeEngine().pause();
       savePosition();
       syncWakeLock();
       return;
@@ -1477,8 +1499,8 @@
     // (end of chapter, a blocked start) has also handed back the reader
     // lock, so take it again before making any sound.
     const target = activeEngine();
-    if (!target.paused) await claimReader();
-    if (target.paused) target.resume();
+    if (systemFallback || !target.paused) await claimReader();
+    if (!systemFallback && target.paused) target.resume();
     else playCurrentSentence();
   }
 
@@ -1493,6 +1515,7 @@
     if (!text) return;
 
     if (dismissGesturePrompt) dismissGesturePrompt();
+    systemFallback = false;
     highlightCurrentSentence();
     chapterFinished = false;
     savePositionSoon();
