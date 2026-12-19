@@ -75,9 +75,18 @@ console.log(`copied   ort-wasm-simd.wasm  ${mb(fs.statSync(ortWasm).size)}`);
       speakers, vctk 109) only ever offered one voice. The speaker now comes
       from a global the worker sets before each synthesis; synthesis is
       serialised there, so one job's speaker cannot leak into another's.
+
+   d) The phonemizer numbers phonemes with its own built-in table, not the
+      voice's. Older and smaller voices know fewer symbols (130 rather than
+      the table's 156), so some text produced an id the model does not
+      have and ORT failed with "indices element out of data bounds". Ids
+      outside the voice's own range are dropped before inference: one rare
+      phoneme goes missing instead of the whole sentence.
    --------------------------------------------------------------------- */
 
-const applied = { threads: 0, onnxBase: 0, wasmBase: 0, speaker: 0 };
+const applied = {
+  threads: 0, onnxBase: 0, wasmBase: 0, speaker: 0, phonemeLet: 0, phonemeRange: 0
+};
 
 const localizeLibrary = {
   name: 'localize-piper-library',
@@ -118,6 +127,29 @@ const localizeLibrary = {
         'const speakerId = globalThis.__ttsflowSpeakerId || 0;'
       );
       if (out !== speaker) applied.speaker++;
+
+      // (d) Keep phoneme ids inside the voice's symbol table — see above.
+      const phonemeLet = out;
+      out = out.replaceAll(
+        'const phonemeIds = await new Promise(',
+        'let phonemeIds = await new Promise('
+      );
+      if (out !== phonemeLet) applied.phonemeLet++;
+
+      const phonemeRange = out;
+      out = out.replaceAll(
+        'const noiseScale = __privateGet(this, _modelConfig).inference.noise_scale;',
+        [
+          '{',
+          '    const config = __privateGet(this, _modelConfig);',
+          '    const known = Object.values(config.phoneme_id_map || {}).flat();',
+          '    const limit = config.num_symbols || (known.length ? Math.max(...known) + 1 : Infinity);',
+          '    phonemeIds = phonemeIds.filter((id) => id >= 0 && id < limit);',
+          '  }',
+          '  const noiseScale = __privateGet(this, _modelConfig).inference.noise_scale;'
+        ].join('\n')
+      );
+      if (out !== phonemeRange) applied.phonemeRange++;
 
       return { contents: out, loader: 'js' };
     });

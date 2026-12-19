@@ -12256,7 +12256,7 @@ _logger = /* @__PURE__ */ new WeakMap();
 _TtsSession_instances = /* @__PURE__ */ new WeakSet();
 predictChunk_fn = async function(text) {
   const input = JSON.stringify([{ text: text.trim() }]);
-  const phonemeIds = await new Promise(async (resolve) => {
+  let phonemeIds = await new Promise(async (resolve) => {
     const module = await __privateGet(this, _createPiperPhonemize).call(this, {
       print: (data) => {
         resolve(JSON.parse(data).phoneme_ids);
@@ -12280,6 +12280,12 @@ predictChunk_fn = async function(text) {
     ]);
   });
   const speakerId = globalThis.__ttsflowSpeakerId || 0;
+  {
+    const config = __privateGet(this, _modelConfig);
+    const known = Object.values(config.phoneme_id_map || {}).flat();
+    const limit = config.num_symbols || (known.length ? Math.max(...known) + 1 : Infinity);
+    phonemeIds = phonemeIds.filter((id) => id >= 0 && id < limit);
+  }
   const noiseScale = __privateGet(this, _modelConfig).inference.noise_scale;
   const lengthScale = __privateGet(this, _modelConfig).inference.length_scale;
   const noiseW = __privateGet(this, _modelConfig).inference.noise_w;
