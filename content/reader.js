@@ -263,7 +263,40 @@
     'showing 1 to'
   ];
 
-  const NAV_WORDS = ['next', 'next chapter', 'next >', 'previous', 'prev chapter'];
+  // Chapter-link labels, compared after navLabel() strips arrows and
+  // punctuation ("Next ›", "« Previous"). Includes the languages TTSFlow's
+  // readers actually use, not English alone.
+  const NEXT_LABELS = new Set([
+    'next', 'next chapter', 'next chap', 'chapter next',
+    'siguiente', 'siguiente capítulo', 'capítulo siguiente', 'sig capítulo',
+    'próximo', 'próximo capítulo', 'capítulo seguinte', 'seguinte',
+    'chương sau', 'chương tiếp', 'chương tiếp theo', 'tiếp theo', 'tiếp',
+    'nästa', 'nästa kapitel',
+    'suivant', 'chapitre suivant', 'weiter', 'nächstes kapitel', 'nächstes',
+    'successivo', 'capitolo successivo', 'volgende', 'volgend hoofdstuk',
+    'następny', 'następny rozdział', 'следующая', 'следующая глава', 'далее',
+    'selanjutnya', 'bab selanjutnya', 'sonraki', 'sonraki bölüm',
+    '下一章', '下一页', '下一頁', '次へ', '次の話', '다음', '다음 화'
+  ]);
+  const PREVIOUS_LABELS = new Set([
+    'previous', 'prev', 'prev chapter', 'previous chapter',
+    'anterior', 'capítulo anterior', 'chương trước', 'trước', 'föregående',
+    'föregående kapitel', 'précédent', 'chapitre précédent', 'zurück',
+    'vorheriges kapitel', '上一章', '前へ', '이전'
+  ]);
+
+  function navLabel(text) {
+    return String(text || '')
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim();
+  }
+
+  function isNavLabel(text) {
+    const label = navLabel(text);
+    return NEXT_LABELS.has(label) || PREVIOUS_LABELS.has(label);
+  }
 
   function visibleTextLength(el) {
     return (el.innerText || '').replace(/\s+/g, ' ').trim().length;
@@ -536,7 +569,10 @@
       const lower = block.text.replace(/\s+/g, ' ').trim().toLowerCase();
       const isBoundary =
         !!block.el.closest(STOP_CONTAINERS) ||
-        NAV_WORDS.includes(lower) ||
+        // Only a real control: a paragraph of dialogue that is just "Next!"
+        // must not end the chapter.
+        (isNavLabel(lower) && block.pieces.some((piece) =>
+          piece.node.parentElement && piece.node.parentElement.closest('a, button, [role="button"]'))) ||
         STOP_PHRASES.some((phrase) => lower.includes(phrase));
 
       if (isBoundary) {
@@ -1543,9 +1579,14 @@
     const link = Array.from(document.querySelectorAll('a')).find((a) => {
       if (!a.href || a.closest('#ttsflow-dock')) return false;
       if (!isNavigableChapterUrl(a.href)) return false;
-      const text = (a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-      if (!text || text.length > 20) return false;
-      return text === 'next' || text === 'next >' || text.includes('next chapter');
+      // Icon-only buttons carry their label in aria-label or title.
+      const label = navLabel(
+        (a.innerText || a.textContent || '').trim() ||
+          a.getAttribute('aria-label') ||
+          a.getAttribute('title')
+      );
+      if (!label || label.length > 30) return false;
+      return NEXT_LABELS.has(label) || label.includes('next chapter');
     });
     if (link) return link.href;
 
