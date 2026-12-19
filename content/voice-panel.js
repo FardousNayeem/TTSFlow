@@ -133,13 +133,27 @@
 
     // Loaded lazily the first time the panel is opened, so a reader that
     // only ever uses system voices never wakes the Piper worker.
+    // Refreshed quietly when the picker opens, at most once a minute, so a
+    // voice downloaded or added on the settings page shows up here without
+    // reloading the chapter.
     async loadPiperVoices() {
-      if (this.piperVoices.length || this.piperLoading) return;
-      this.piperLoading = true;
-      if (this.open) this.render();
+      if (this.piperLoading || this.piperRefreshing) return;
+      const fresh = this.piperLoadedAt && Date.now() - this.piperLoadedAt < 60000;
+      if (this.piperVoices.length && fresh) return;
+
+      const quiet = this.piperVoices.length > 0;
+      if (quiet) {
+        this.piperRefreshing = true;
+      } else {
+        this.piperLoading = true;
+        if (this.open) this.render();
+      }
 
       const reply = await bg('TTSFLOW_PIPER_LIST');
       this.piperLoading = false;
+      this.piperRefreshing = false;
+      if (reply && reply.voices) this.piperLoadedAt = Date.now();
+      if (quiet && !(reply && reply.voices)) return;
 
       if (reply && reply.voices) {
         this.piperVoices = reply.voices;
@@ -147,7 +161,9 @@
       } else {
         this.piperError = `Neural voices are unavailable. ${NS.friendlyError((reply && reply.error) || 'Piper runtime unavailable')}`;
       }
-      if (this.open) this.render();
+      // A quiet refresh repaints only the list, so it never steals the
+      // search box from someone typing in it.
+      if (this.open) (quiet ? this.renderList() : this.render());
     }
 
     handleProgress(voiceId, loaded, total) {
