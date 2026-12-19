@@ -63,6 +63,20 @@ function paintIcons() {
   document.getElementById('logo').src = browser.runtime.getURL('icon-128.png');
   settingsBtn.prepend(TTSFlow.icon('settings', { size: 17 }));
   clearCacheBtn.prepend(TTSFlow.icon('broom', { size: 17 }));
+  document.getElementById('repoLink').prepend(TTSFlow.icon('github', { size: 17 }));
+  document.getElementById('issueLink').prepend(TTSFlow.icon('bug', { size: 17 }));
+  document.getElementById('rateLink').prepend(TTSFlow.icon('star', { size: 17 }));
+  document.getElementById('version').textContent = `v${browser.runtime.getManifest().version}`;
+}
+
+// Popup links open in a normal tab. On Android the popup is itself a page,
+// and a plain target=_blank there can be swallowed, so go through tabs.
+for (const link of document.querySelectorAll('.links a')) {
+  link.addEventListener('click', (e) => {
+    e.preventDefault();
+    browser.tabs.create({ url: link.href });
+    window.close();
+  });
 }
 
 /* ---------------------------------------------------------------------

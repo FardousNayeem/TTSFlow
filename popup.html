@@ -33,6 +33,7 @@
     header {
       display: flex;
       align-items: center;
+      justify-content: center;
       gap: 9px;
       margin-bottom: 14px;
     }
@@ -109,6 +110,47 @@
     #status.ok { color: #7cc47f; }
     #status.error { color: var(--danger); }
 
+    /* Help and feedback: quiet links under the menu, one row. */
+    .links {
+      display: flex;
+      gap: 4px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+    }
+    .links a {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 8px 4px;
+      border-radius: var(--radius);
+      color: var(--text-dim);
+      font-size: 11px;
+      text-decoration: none;
+      text-align: center;
+    }
+    .links a:hover { background: var(--surface-hover); color: var(--text); }
+    .links a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .links svg { flex: none; }
+
+    #version {
+      margin: 8px 2px 0;
+      font-size: 10.5px;
+      color: var(--text-dim);
+      text-align: center;
+      opacity: 0.75;
+    }
+
+    /* Firefox for Android opens the popup as a full page, not a 258px box. */
+    @media (pointer: coarse) {
+      body { width: auto; max-width: 440px; margin: 0 auto; padding: 20px 16px; }
+      #startBtn { padding: 14px; font-size: 15px; }
+      .action { padding: 12px 10px; font-size: 14px; }
+      .links a { padding: 12px 4px; font-size: 12px; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       button { transition: none; }
       #startBtn:active:not(:disabled) { transform: none; }
@@ -140,6 +182,13 @@
   </button>
 
   <p id="status"></p>
+
+  <nav class="links" aria-label="Help and feedback">
+    <a id="repoLink" href="https://github.com/FardousNayeem/TTSFlow" target="_blank" rel="noopener" title="Source code on GitHub">GitHub</a>
+    <a id="issueLink" href="https://github.com/FardousNayeem/TTSFlow/issues/new/choose" target="_blank" rel="noopener" title="Report a bug or request a feature on GitHub">Report issue</a>
+    <a id="rateLink" href="https://addons.mozilla.org/firefox/addon/ttsflow/reviews/" target="_blank" rel="noopener" title="Rate TTSFlow on Firefox Add-ons">Rate</a>
+  </nav>
+  <p id="version"></p>
 
   <script src="content/icons.js"></script>
   <script src="popup.js"></script>
