@@ -12491,8 +12491,16 @@ var handlers = {
   // Synthesis is serialised, so setting it here cannot race another job.
   async synth({ text, voiceId, speaker = 0 }) {
     const active = await getSession(voiceId);
-    globalThis.__ttsflowSpeakerId = Number.isInteger(speaker) && speaker > 0 ? speaker : 0;
-    const blob = await active.predict(text);
+    const wanted = Number.isInteger(speaker) && speaker > 0 ? speaker : 0;
+    globalThis.__ttsflowSpeakerId = wanted;
+    let blob;
+    try {
+      blob = await active.predict(text);
+    } catch (error) {
+      if (!wanted) throw error;
+      globalThis.__ttsflowSpeakerId = 0;
+      blob = await active.predict(text);
+    }
     const wav = await blob.arrayBuffer();
     return { wav, transfer: [wav] };
   }
