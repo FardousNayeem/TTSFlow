@@ -31,8 +31,12 @@
       this.downloading = new Map(); // voiceId -> {loaded, total}
       this.filter = '';
       this.open = false;
+      // Collapsible groups. Neural voices come first and start open: they
+      // are the reason to open the picker. System voices fold away.
+      this.groupOpen = { piper: true, system: false };
 
-      this.selection = { engine: 'native', voiceName: '', voiceId: '' };
+      this.selection = { engine: 'native', voiceName: '', voiceId: '', speaker: 0 };
+      this.speakerTimer = null;
 
       this.root = null;
       this.button = null;
@@ -156,6 +160,9 @@
        ---------------------------------------------------------------- */
 
     async download(voiceId) {
+      // A second tap on a row that is already downloading started a
+      // second transfer of the same model.
+      if (this.downloading.has(voiceId)) return;
       this.downloading.set(voiceId, { loaded: 0, total: 0 });
       this.renderRow(voiceId);
 
@@ -202,26 +209,48 @@
         this.pickSystem(this.systemVoices[0]);
         return;
       }
-      this.setSelection({ engine: 'native', voiceId: '', voiceName: '' });
+      this.setSelection({ engine: 'native', voiceId: '', voiceName: '', speaker: 0 });
       this.onSelect(this.selection);
     }
 
     pickSystem(voice) {
       if (!voice) return;
-      this.setSelection({ engine: 'native', voiceName: voice.name, voiceId: '' });
+      this.setSelection({ engine: 'native', voiceName: voice.name, voiceId: '', speaker: 0 });
       this.onSelect(this.selection);
       this.close();
     }
 
     async pickPiper(voice) {
+      if (this.downloading.has(voice.id)) return;
       if (!voice.installed) {
         await this.download(voice.id);
         const fresh = this.piperVoices.find((v) => v.id === voice.id);
         if (!fresh || !fresh.installed) return;
       }
-      this.setSelection({ engine: 'piper', voiceId: voice.id, voiceName: voice.name });
+      // Picking the voice already in use keeps its speaker.
+      const same = this.selection.engine === 'piper' && this.selection.voiceId === voice.id;
+      const speaker = same ? this.selection.speaker || 0 : 0;
+      this.setSelection({ engine: 'piper', voiceId: voice.id, voiceName: voice.name, speaker });
       this.onSelect(this.selection);
+      // A multi-speaker voice stays open so a speaker can be picked next.
+      if ((voice.speakers || 1) > 1) {
+        this.renderList();
+        return;
+      }
       this.close();
+    }
+
+    // Steps through the speakers of the selected multi-speaker voice. The
+    // reader re-speaks on every selection, so rapid clicks are settled first.
+    setSpeaker(voice, speaker) {
+      const count = voice.speakers || 1;
+      const next = ((speaker % count) + count) % count;
+      this.selection = { ...this.selection, speaker: next };
+      this.renderButton();
+      const out = this.list && this.list.querySelector('.ttsflow-speaker output');
+      if (out) out.textContent = `${next + 1} of ${count}`;
+      clearTimeout(this.speakerTimer);
+      this.speakerTimer = setTimeout(() => this.onSelect(this.selection), 350);
     }
 
     /* ----------------------------------------------------------------
@@ -230,8 +259,9 @@
 
     renderButton() {
       if (!this.button) return;
-      const { engine, voiceName } = this.selection;
-      const label = voiceName || 'Select voice';
+      const { engine, voiceName, speaker } = this.selection;
+      let label = voiceName || 'Select voice';
+      if (engine === 'piper' && speaker > 0) label = `${label} #${speaker + 1}`;
       const full = engine === 'piper' ? `${label} (neural)` : label;
       this.button.title = `Voice: ${full}`;
       this.button.setAttribute('aria-label', `Voice: ${full}`);
@@ -306,69 +336,102 @@
       if (!this.list) return;
       this.list.textContent = '';
       const term = this.filter;
+      // A search shows its matches wherever they are, folded or not.
+      const isOpen = (group) => !!term || this.groupOpen[group];
+
+      /* --- neural (first) --- */
+      const piper = this.visiblePiperVoices(term);
+      this.list.appendChild(
+        this.groupHeader('piper', 'Neural voices', 'offline, natural', isOpen('piper'),
+          this.piperLoading || this.piperError ? '' : String(piper.length))
+      );
+
+      if (isOpen('piper')) {
+        if (this.piperLoading) {
+          this.list.appendChild(this.note('Loading voice list…'));
+        } else if (this.piperError) {
+          this.list.appendChild(this.note(this.piperError));
+        } else if (!piper.length) {
+          this.list.appendChild(this.note('No neural voices match. Try a language, e.g. "de".'));
+        } else {
+          for (const voice of piper) {
+            this.list.appendChild(this.piperRow(voice));
+            const selected = this.selection.engine === 'piper' && this.selection.voiceId === voice.id;
+            if (selected && voice.installed && (voice.speakers || 1) > 1) {
+              this.list.appendChild(this.speakerStepper(voice));
+            }
+          }
+        }
+      }
 
       /* --- system --- */
       const system = this.systemVoices.filter(
         (v) => !term || `${v.name} ${v.lang}`.toLowerCase().includes(term)
       );
+      if (!system.length && term) return;
 
-      if (system.length) {
-        this.list.appendChild(this.groupHeader('System voices', 'always available'));
-        for (const voice of system) {
-          const row = this.rowShell(
-            voice.name,
-            `${voice.lang}`,
-            this.selection.engine === 'native' && this.selection.voiceName === voice.name
-          );
-          row.body.addEventListener('click', () => this.pickSystem(voice));
-          this.list.appendChild(row.el);
-        }
-      }
-
-      /* --- piper --- */
       this.list.appendChild(
-        this.groupHeader('Neural voices (Piper)', 'downloaded to your computer')
+        this.groupHeader('system', 'System voices', 'built in', isOpen('system'), String(system.length))
       );
+      if (!isOpen('system')) return;
 
-      if (this.piperLoading) {
-        this.list.appendChild(this.note('Loading voice list…'));
+      if (!system.length) {
+        this.list.appendChild(this.note('Your system offers no voices to Firefox.'));
         return;
       }
-      if (this.piperError) {
-        this.list.appendChild(this.note(this.piperError));
-        return;
+      for (const voice of system) {
+        const row = this.rowShell(
+          voice.name,
+          `${voice.lang}`,
+          this.selection.engine === 'native' && this.selection.voiceName === voice.name
+        );
+        row.body.addEventListener('click', () => this.pickSystem(voice));
+        this.list.appendChild(row.el);
       }
+    }
 
-      const piper = this.piperVoices.filter((v) => {
-        if (!term) {
-          // Default to English, or anything already installed — the full
-          // catalogue is well over a hundred voices.
-          return v.installed || v.languageCode.startsWith('en');
-        }
+    // Installed first, then the reader's languages, then alphabetical. With
+    // no search, only installed voices and the reader's languages show: the
+    // full catalogue is well over a hundred voices. Languages come from the
+    // page and the browser, not English alone.
+    visiblePiperVoices(term) {
+      const langs = NS.preferredLanguages(document.documentElement.lang);
+      const rank = (v) => {
+        const i = langs.indexOf(NS.primaryLanguage(v.languageCode));
+        return i < 0 ? langs.length : i;
+      };
+      const voices = this.piperVoices.filter((v) => {
+        if (!term) return v.installed || rank(v) < langs.length;
         return `${v.name} ${v.languageCode} ${v.languageName} ${v.quality}`
           .toLowerCase()
           .includes(term);
       });
-
-      if (!piper.length) {
-        this.list.appendChild(this.note('No voices match. Try a language, e.g. "de".'));
-        return;
-      }
-
-      // Installed first, then alphabetically.
-      piper.sort((a, b) => Number(b.installed) - Number(a.installed) || a.name.localeCompare(b.name));
-
-      for (const voice of piper) this.list.appendChild(this.piperRow(voice));
+      return voices.sort(
+        (a, b) =>
+          Number(b.installed) - Number(a.installed) ||
+          rank(a) - rank(b) ||
+          a.name.localeCompare(b.name)
+      );
     }
 
-    groupHeader(title, hint) {
-      const el = document.createElement('div');
+    groupHeader(group, title, hint, open, count) {
+      const el = document.createElement('button');
+      el.type = 'button';
       el.className = 'ttsflow-voice-group';
+      el.setAttribute('aria-expanded', String(open));
+      el.appendChild(NS.icon('chevron', { size: 14, className: 'ttsflow-voice-chevron' }));
       const strong = document.createElement('span');
-      strong.textContent = title;
+      strong.textContent = count ? `${title} · ${count}` : title;
       const small = document.createElement('em');
       small.textContent = hint;
       el.append(strong, small);
+      el.addEventListener('click', () => {
+        this.groupOpen[group] = !this.groupOpen[group];
+        this.renderList();
+        const again = this.list.querySelector(`.ttsflow-voice-group[data-group="${group}"]`);
+        if (again) again.focus();
+      });
+      el.dataset.group = group;
       return el;
     }
 
@@ -403,13 +466,46 @@
 
     piperRow(voice) {
       const selected = this.selection.engine === 'piper' && this.selection.voiceId === voice.id;
-      const meta = `${voice.languageCode} · ${voice.quality} · ${mb(voice.bytes)}`;
+      const speakers = (voice.speakers || 1) > 1 ? ` · ${voice.speakers} speakers` : '';
+      const meta = `${voice.languageCode} · ${voice.quality} · ${mb(voice.bytes)}${speakers}`;
       const { el, body } = this.rowShell(voice.name, meta, selected);
       el.dataset.voiceId = voice.id;
 
       body.addEventListener('click', () => this.pickPiper(voice));
       el.appendChild(this.piperAction(voice));
       return el;
+    }
+
+    speakerStepper(voice) {
+      const wrap = document.createElement('div');
+      wrap.className = 'ttsflow-speaker';
+      const count = voice.speakers;
+
+      const label = document.createElement('span');
+      label.textContent = 'Speaker';
+      const out = document.createElement('output');
+      out.textContent = `${(this.selection.speaker || 0) + 1} of ${count}`;
+
+      const step = (icon, text, delta) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.title = text;
+        button.setAttribute('aria-label', text);
+        button.appendChild(NS.icon(icon, { size: 14 }));
+        button.addEventListener('click', () => this.setSpeaker(voice, (this.selection.speaker || 0) + delta));
+        return button;
+      };
+
+      const random = document.createElement('button');
+      random.type = 'button';
+      random.className = 'ttsflow-link-btn';
+      random.textContent = 'Random';
+      random.style.width = 'auto';
+      random.style.padding = '0 8px';
+      random.addEventListener('click', () => this.setSpeaker(voice, Math.floor(Math.random() * count)));
+
+      wrap.append(label, step('minus', 'Previous speaker', -1), out, step('plus', 'Next speaker', 1), random);
+      return wrap;
     }
 
     // The download / progress / delete control at the end of a Piper row.

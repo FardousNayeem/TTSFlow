@@ -35,6 +35,13 @@ const WANTED = {
   speed: ['outline', 'brand-speedtest'],
   grip: ['outline', 'grip-horizontal'],
   repeat: ['outline', 'repeat'],
+  github: ['outline', 'brand-github'],
+  bug: ['outline', 'bug'],
+  star: ['outline', 'star'],
+  external: ['outline', 'external-link'],
+  chevron: ['outline', 'chevron-down'],
+  minus: ['outline', 'minus'],
+  plus: ['outline', 'plus'],
 };
 
 if (!fs.existsSync(iconsDir)) {

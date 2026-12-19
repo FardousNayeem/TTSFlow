@@ -453,15 +453,46 @@
   padding: 0 6px 6px;
 }
 
+/* Group headers are accordion toggles: neural voices first and open,
+   system voices folded away. */
 #ttsflow-dock .ttsflow-voice-group {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 12px 8px 6px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 9px 8px;
+  border-radius: 8px;
   font-size: 12px;
   font-weight: 600;
+  text-align: left;
   color: var(--ttsflow-text);
+  cursor: pointer;
+}
+
+#ttsflow-dock .ttsflow-voice-group:hover {
+  background: var(--ttsflow-hover);
+}
+
+#ttsflow-dock .ttsflow-voice-group:focus-visible {
+  outline: 2px solid var(--ttsflow-accent);
+  outline-offset: -2px;
+}
+
+#ttsflow-dock .ttsflow-voice-group span {
+  flex: 1;
+  min-width: 0;
+}
+
+#ttsflow-dock .ttsflow-voice-chevron {
+  flex: none;
+  color: var(--ttsflow-muted);
+  transform: rotate(-90deg);
+  transition: transform 0.15s var(--ttsflow-ease);
+}
+
+#ttsflow-dock .ttsflow-voice-group[aria-expanded="true"] .ttsflow-voice-chevron {
+  transform: none;
 }
 
 #ttsflow-dock .ttsflow-voice-group em {
@@ -469,6 +500,38 @@
   font-weight: 400;
   font-size: 11.5px;
   color: var(--ttsflow-muted);
+}
+
+/* Speaker stepper under a selected multi-speaker neural voice. */
+#ttsflow-dock .ttsflow-speaker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 8px 30px;
+  font-size: 11.5px;
+  color: var(--ttsflow-muted);
+}
+
+#ttsflow-dock .ttsflow-speaker output {
+  min-width: 64px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--ttsflow-text);
+}
+
+#ttsflow-dock .ttsflow-speaker button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--ttsflow-border);
+  cursor: pointer;
+}
+
+#ttsflow-dock .ttsflow-speaker button:hover {
+  background: var(--ttsflow-hover);
 }
 
 #ttsflow-dock .ttsflow-voice-note {
