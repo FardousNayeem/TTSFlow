@@ -40,7 +40,9 @@ It can:
 * **Adjust voice pitch, on system and neural voices alike**
 * **Preview any voice before you commit to it**
 * **Use your system's voices**
-* **Use offline neural Piper voices**
+* **Use offline neural Piper voices**, including multi-speaker models with hundreds of voices in one download
+* **Pick voices in your own language first**, from the page's and your browser's languages
+* **Keep the screen on while reading**, so a phone doesn't lock and pause the voice (optional)
 * **Keep neural speech processing on your own machine**
 
 You don't have to babysit the page.
@@ -300,6 +302,13 @@ If you're already spending hours reading web novels, let TTSFlow turn some of th
 **Install it. Open a chapter. Press Start Playing.**
 
 [🦊 Install TTSFlow on Firefox](https://addons.mozilla.org/en-US/firefox/addon/ttsflow/)
+
+---
+
+## Feedback and bug reports
+
+Found a site where TTSFlow reads something wrong, or have an idea?
+[Open an issue on GitHub](https://github.com/FardousNayeem/TTSFlow/issues/new/choose). The popup and the Settings page link there too.
 
 ---
 
