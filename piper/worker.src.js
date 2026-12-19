@@ -117,6 +117,8 @@ const handlers = {
         languageCode: voice.language?.code || '',
         languageName: voice.language?.name_english || '',
         bytes,
+        // Multi-speaker models hold many voices in one download.
+        speakers: Math.max(1, voice.num_speakers || 1),
         installed: installed.has(voice.key)
       };
     });
@@ -142,8 +144,11 @@ const handlers = {
   },
 
   // Returns raw WAV bytes; the background page turns them into audio.
-  async synth({ text, voiceId }) {
+  // The speaker is read by the patched library (see build/vendor.mjs).
+  // Synthesis is serialised, so setting it here cannot race another job.
+  async synth({ text, voiceId, speaker = 0 }) {
     const active = await getSession(voiceId);
+    globalThis.__ttsflowSpeakerId = Number.isInteger(speaker) && speaker > 0 ? speaker : 0;
     const blob = await active.predict(text);
     const wav = await blob.arrayBuffer();
     return { wav, transfer: [wav] };

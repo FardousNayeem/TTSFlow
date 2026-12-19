@@ -262,7 +262,7 @@
       return false;
     }
 
-    async speak(text, { rate = 1, pitch = 1, voiceId = '', nextText = '' } = {}) {
+    async speak(text, { rate = 1, pitch = 1, voiceId = '', speaker = 0, nextText = '' } = {}) {
       this.voiceId = voiceId || this.voiceId;
       this.rate = rate;
       this.pitch = pitch;
@@ -275,6 +275,7 @@
         text,
         nextText,
         voiceId: this.voiceId,
+        speaker,
         rate,
         pitch
       });

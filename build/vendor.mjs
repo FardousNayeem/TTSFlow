@@ -70,9 +70,14 @@ console.log(`copied   ort-wasm-simd.wasm  ${mb(fs.statSync(ortWasm).size)}`);
 
    b) Its dynamic import of "onnxruntime-web/wasm" is a bare specifier that
       no browser can resolve; esbuild rewrites it to the real package.
+
+   c) It always runs speaker 0, so multi-speaker models (libritts_r has 904
+      speakers, vctk 109) only ever offered one voice. The speaker now comes
+      from a global the worker sets before each synthesis; synthesis is
+      serialised there, so one job's speaker cannot leak into another's.
    --------------------------------------------------------------------- */
 
-const applied = { threads: 0, onnxBase: 0, wasmBase: 0 };
+const applied = { threads: 0, onnxBase: 0, wasmBase: 0, speaker: 0 };
 
 const localizeLibrary = {
   name: 'localize-piper-library',
@@ -105,6 +110,14 @@ const localizeLibrary = {
         '/piper/vendor/piper_phonemize'
       );
       if (out !== wasm) applied.wasmBase++;
+
+      // (c) Let the worker choose the speaker — see above.
+      const speaker = out;
+      out = out.replaceAll(
+        'const speakerId = 0;',
+        'const speakerId = globalThis.__ttsflowSpeakerId || 0;'
+      );
+      if (out !== speaker) applied.speaker++;
 
       return { contents: out, loader: 'js' };
     });

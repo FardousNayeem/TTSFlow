@@ -93,6 +93,7 @@ async function route(request, sender) {
         text: request.text,
         nextText: request.nextText,
         voiceId: request.voiceId,
+        speaker: request.speaker,
         rate: request.rate,
         // Dropped here before, so the pitch setting never reached neural
         // voices even though the settings page says it works with them.
@@ -115,6 +116,7 @@ async function route(request, sender) {
     case 'TTSFLOW_PIPER_PREVIEW':
       return Piper.previewVoice({
         voiceId: request.voiceId,
+        speaker: request.speaker,
         rate: request.rate,
         pitch: request.pitch,
         text: request.text
