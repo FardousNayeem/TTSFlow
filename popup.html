@@ -30,14 +30,17 @@
       font-size: 13px;
     }
 
+    /* Logo stacked over the title, so the title itself sits on the
+       centre line rather than the logo-plus-title pair. */
     header {
       display: flex;
+      flex-direction: column;
       align-items: center;
-      justify-content: center;
-      gap: 9px;
+      gap: 6px;
       margin-bottom: 14px;
+      text-align: center;
     }
-    header img { width: 22px; height: 22px; border-radius: 5px; display: block; }
+    header img { width: 30px; height: 30px; border-radius: 7px; display: block; }
     header h1 {
       margin: 0;
       font-size: 14px;
