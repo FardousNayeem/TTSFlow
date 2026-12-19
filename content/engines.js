@@ -315,5 +315,40 @@
     }
   }
 
+  /* ===================================================================
+     Language preference, shared by the reader, the voice picker and the
+     settings page: the page's language first, then the browser's, then
+     English. Primary subtags only, so "en-GB", "en_US" and "eng" all
+     count as English; Firefox for Android reports three-letter codes.
+     =================================================================== */
+
+  const THREE_LETTER = {
+    eng: 'en', spa: 'es', vie: 'vi', swe: 'sv', deu: 'de', ger: 'de', fra: 'fr',
+    fre: 'fr', ita: 'it', por: 'pt', rus: 'ru', nld: 'nl', dut: 'nl', pol: 'pl',
+    tur: 'tr', ukr: 'uk', jpn: 'ja', zho: 'zh', chi: 'zh', kor: 'ko', ind: 'id',
+    ara: 'ar', hin: 'hi', fin: 'fi', nor: 'no', nob: 'nb', dan: 'da', ces: 'cs',
+    cze: 'cs', ell: 'el', gre: 'el', hun: 'hu', ron: 'ro', rum: 'ro', cat: 'ca'
+  };
+
+  function primaryLanguage(tag) {
+    const primary = String(tag || '').toLowerCase().split(/[-_]/)[0];
+    return THREE_LETTER[primary] || primary;
+  }
+
+  function preferredLanguages(pageLang) {
+    const out = [];
+    const add = (tag) => {
+      const lang = primaryLanguage(tag);
+      if (/^[a-z]{2,3}$/.test(lang) && !out.includes(lang)) out.push(lang);
+    };
+    add(pageLang);
+    for (const tag of navigator.languages || [navigator.language]) add(tag);
+    add('en');
+    return out;
+  }
+
+  NS.primaryLanguage = primaryLanguage;
+  NS.preferredLanguages = preferredLanguages;
+
   NS.engines = { NativeEngine, PiperEngine, bg };
 })();

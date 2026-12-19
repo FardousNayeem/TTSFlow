@@ -42,9 +42,12 @@
     engine: 'native',
     voiceName: '',
     voiceId: '',
+    // Which speaker of a multi-speaker neural voice.
+    voiceSpeaker: 0,
     autoAdvance: true,
     resumePosition: true,
-    autoScroll: true
+    autoScroll: true,
+    keepAwake: false
   };
   const PREF_KEYS = Object.keys(settings);
   let settingsLoaded = false;
@@ -81,8 +84,9 @@
     settings.engine = stored.engine === 'piper' ? 'piper' : 'native';
     settings.voiceName = typeof stored.voiceName === 'string' ? stored.voiceName : '';
     settings.voiceId = typeof stored.voiceId === 'string' ? stored.voiceId : '';
+    settings.voiceSpeaker = Number.isInteger(stored.voiceSpeaker) && stored.voiceSpeaker > 0 ? stored.voiceSpeaker : 0;
 
-    for (const key of ['autoAdvance', 'resumePosition', 'autoScroll']) {
+    for (const key of ['autoAdvance', 'resumePosition', 'autoScroll', 'keepAwake']) {
       if (typeof stored[key] === 'boolean') settings[key] = stored[key];
     }
   }
@@ -118,11 +122,12 @@
 
       if (key === 'speed') speedChanged = true;
       if (key === 'pitch') resynthNeeded = true;
-      if (key === 'engine' || key === 'voiceName' || key === 'voiceId') voiceChanged = true;
+      if (key === 'engine' || key === 'voiceName' || key === 'voiceId' || key === 'voiceSpeaker') voiceChanged = true;
       if (key === 'autoAdvance') autoplayChanged = true;
     }
 
     if (autoplayChanged) renderAutoplay();
+    if ('keepAwake' in changes) syncWakeLock();
 
     if (speedChanged) {
       settings.speed = clampSpeed(parseFloat(settings.speed) || 1);
@@ -132,13 +137,7 @@
 
     // A voice picked on the options page has to reach the dock's own
     // picker, or its label keeps naming the voice you just replaced.
-    if (voiceChanged && voicePanel) {
-      voicePanel.setSelection({
-        engine: settings.engine,
-        voiceName: settings.voiceName,
-        voiceId: settings.voiceId
-      });
-    }
+    if (voiceChanged && voicePanel) voicePanel.setSelection(currentSelection());
 
     // Pitch and voice both change how the sentence must be produced, so the
     // current one is re-spoken rather than waiting for the next.
@@ -157,7 +156,15 @@
     return window.location.origin + window.location.pathname;
   }
 
+  // Set once the last sentence has been read. A finished chapter has no
+  // place to resume, and saving its last index made the next visit start
+  // on the final line.
+  let chapterFinished = false;
+  let lastSavedAt = 0;
+
   async function savePosition() {
+    if (!sentences.length || chapterFinished) return;
+    lastSavedAt = Date.now();
     try {
       const { positions = {} } = await browser.storage.local.get('positions');
       positions[positionKey()] = {
@@ -168,6 +175,24 @@
 
       const entries = Object.entries(positions).sort((a, b) => b[1].at - a[1].at);
       await browser.storage.local.set({ positions: Object.fromEntries(entries.slice(0, 60)) });
+    } catch (e) {
+      /* best effort */
+    }
+  }
+
+  // While reading, save every so often rather than only on pause: Android
+  // can discard a background tab without a pagehide, and the place was lost.
+  const AUTOSAVE_MS = 15000;
+  function savePositionSoon() {
+    if (Date.now() - lastSavedAt >= AUTOSAVE_MS) savePosition();
+  }
+
+  async function forgetPosition() {
+    try {
+      const { positions = {} } = await browser.storage.local.get('positions');
+      if (!(positionKey() in positions)) return;
+      delete positions[positionKey()];
+      await browser.storage.local.set({ positions });
     } catch (e) {
       /* best effort */
     }
@@ -755,7 +780,17 @@
       pitch: settings.pitch,
       voiceName: settings.voiceName,
       voiceId: settings.voiceId,
+      speaker: settings.voiceSpeaker,
       nextText: sentences[currentIndex + 1] || ''
+    };
+  }
+
+  function currentSelection() {
+    return {
+      engine: settings.engine,
+      voiceName: settings.voiceName,
+      voiceId: settings.voiceId,
+      speaker: settings.voiceSpeaker
     };
   }
 
@@ -792,13 +827,18 @@
 
   // voiceName is shared by both engines, so after a neural voice it holds
   // that voice's name ("Amy"), which no system voice answers to.
+  // Falls back by the page's language first, then the browser's, then
+  // English: a Vietnamese chapter used to get an English voice.
   function ensureSystemVoiceName(voices) {
     if (!voices.length || voices.some((v) => v.name === settings.voiceName)) return;
-    const preferred =
-      voices.find((v) => v.default && v.lang.startsWith('en')) ||
-      voices.find((v) => v.lang.startsWith('en')) ||
-      voices[0];
-    settings.voiceName = preferred.name;
+    const wanted = NS.preferredLanguages(document.documentElement.lang);
+    let preferred = null;
+    for (const lang of wanted) {
+      const matching = voices.filter((v) => NS.primaryLanguage(v.lang) === lang);
+      preferred = matching.find((v) => v.default) || matching[0];
+      if (preferred) break;
+    }
+    settings.voiceName = (preferred || voices.find((v) => v.default) || voices[0]).name;
   }
 
   function switchEngine(id) {
@@ -807,13 +847,7 @@
     settings.engine = id;
     if (id === 'native') ensureSystemVoiceName(nativeEngine.synth.getVoices());
     saveSettings();
-    if (voicePanel) {
-      voicePanel.setSelection({
-        engine: id,
-        voiceName: settings.voiceName,
-        voiceId: settings.voiceId
-      });
-    }
+    if (voicePanel) voicePanel.setSelection(currentSelection());
   }
 
   /* ---------------------------------------------------------------------
@@ -886,6 +920,11 @@
   async function start({ resumePosition = false } = {}) {
     await loadSettings();
 
+    // A reader closed and reopened on the same page kept its old index:
+    // after a finished chapter that was the last sentence, so Start played
+    // one line and stopped.
+    currentIndex = 0;
+    chapterFinished = false;
     extractSentences(document);
     if (sentences.length === 0) {
       toast('TTSFlow: could not find readable text on this page.');
@@ -1054,6 +1093,7 @@
         settings.engine = selection.engine;
         settings.voiceName = selection.voiceName;
         settings.voiceId = selection.voiceId;
+        settings.voiceSpeaker = selection.speaker || 0;
         saveSettings();
         if (isPlaying) playCurrentSentence();
       },
@@ -1065,11 +1105,7 @@
     });
     voicePanel.mount(voiceSlot);
     voicePanel.setSystemVoices(systemVoices.map((v) => ({ name: v.name, lang: v.lang })));
-    voicePanel.setSelection({
-      engine: settings.engine,
-      voiceName: settings.voiceName,
-      voiceId: settings.voiceId
-    });
+    voicePanel.setSelection(currentSelection());
 
     renderSpeed();
     renderProgress();
@@ -1378,6 +1414,7 @@
     if (!isPlaying) {
       activeEngine().pause();
       savePosition();
+      syncWakeLock();
       return;
     }
 
@@ -1402,6 +1439,9 @@
 
     if (dismissGesturePrompt) dismissGesturePrompt();
     highlightCurrentSentence();
+    chapterFinished = false;
+    savePositionSoon();
+    syncWakeLock();
 
     const target = activeEngine();
     // Stop whichever engine is not in use, so switching mid-sentence does
@@ -1414,6 +1454,7 @@
 
   function moveSentence(step) {
     currentIndex = Math.min(Math.max(currentIndex + step, 0), sentences.length - 1);
+    chapterFinished = false;
     // Stepping by hand is a request to see the sentence, whatever the
     // recent scrolling.
     userScrolledAt = 0;
@@ -1547,8 +1588,14 @@
     toast(message);
     isPlaying = false;
     setPlayPauseIcon();
-    savePosition();
+    finishChapter();
     releaseReader();
+  }
+
+  function finishChapter() {
+    chapterFinished = true;
+    forgetPosition();
+    syncWakeLock();
   }
 
   async function goToNextChapter() {
@@ -1580,6 +1627,7 @@
     }
 
     handingOffToNextChapter = true;
+    finishChapter();
     try {
       sessionStorage.setItem(HANDOFF_KEY, '1');
     } catch (e) {
@@ -1590,11 +1638,60 @@
   }
 
   /* ---------------------------------------------------------------------
+     Keep the screen on (optional)
+
+     Firefox for Android suspends a page once the screen locks, and speech
+     stops with it. A screen wake lock is the reliable way to keep listening
+     on a phone. Off by default: it costs battery. The browser drops the lock
+     whenever the tab is hidden, so it is taken again on return.
+     --------------------------------------------------------------------- */
+
+  let wakeLock = null;
+  let wakeLockPending = false;
+
+  async function syncWakeLock() {
+    const want = !!(settings.keepAwake && isPlaying && dock && document.visibilityState === 'visible');
+    if (!want) {
+      releaseWakeLock();
+      return;
+    }
+    if (wakeLock || wakeLockPending || !(navigator.wakeLock && navigator.wakeLock.request)) return;
+    wakeLockPending = true;
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      wakeLock = lock;
+      lock.addEventListener('release', () => {
+        if (wakeLock === lock) wakeLock = null;
+      });
+      // Paused or closed while the request was in flight.
+      if (!(settings.keepAwake && isPlaying && dock)) releaseWakeLock();
+    } catch (e) {
+      /* denied, or not supported here */
+    } finally {
+      wakeLockPending = false;
+    }
+  }
+
+  function releaseWakeLock() {
+    if (!wakeLock) return;
+    const lock = wakeLock;
+    wakeLock = null;
+    lock.release().catch(() => {});
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (dock) syncWakeLock();
+  });
+
+  /* ---------------------------------------------------------------------
      Teardown
      --------------------------------------------------------------------- */
 
   function closeTTSFlow() {
+    // Closing used to drop the place unless you had paused first.
+    if (dock) savePosition();
     isPlaying = false;
+    releaseWakeLock();
     if (nativeEngine) nativeEngine.destroy();
     if (piperEngine) piperEngine.destroy();
     if (dismissGesturePrompt) dismissGesturePrompt();
@@ -1626,6 +1723,7 @@
   // Speech outlives the document, so an abandoned tab would keep talking.
   function onPageHide() {
     isPlaying = false;
+    releaseWakeLock();
     if (nativeEngine) nativeEngine.stop();
     if (piperEngine) piperEngine.stop();
     savePosition();
