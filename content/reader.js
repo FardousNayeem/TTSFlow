@@ -144,9 +144,14 @@
     if ((voiceChanged || resynthNeeded) && isPlaying) playCurrentSentence();
   });
 
-  function saveSettings() {
+  // Writes only the named keys. Writing the whole object let a stale
+  // in-memory copy overwrite what the settings page or another tab had
+  // just saved; the neural-voice fallback reset the reading speed that way.
+  function saveSettings(keys) {
+    const patch = {};
+    for (const key of keys) patch[key] = settings[key];
     try {
-      browser.storage.local.set({ ...settings });
+      browser.storage.local.set(patch);
     } catch (e) {
       /* best effort */
     }
@@ -1163,7 +1168,7 @@
         settings.voiceName = selection.voiceName;
         settings.voiceId = selection.voiceId;
         settings.voiceSpeaker = selection.speaker || 0;
-        saveSettings();
+        saveSettings(['engine', 'voiceName', 'voiceId', 'voiceSpeaker']);
         if (isPlaying) playCurrentSentence();
       },
       onOpen: (panel) => {
@@ -1380,7 +1385,7 @@
       clearTimeout(rateTimer);
       rateTimer = setTimeout(
         () => {
-          saveSettings();
+          saveSettings(['speed']);
           if (activeEngine().id === 'native' && isPlaying) {
             activeEngine().setRate(settings.speed);
           }
@@ -1421,7 +1426,7 @@
     document.getElementById('ttsflow-playpause').onclick = togglePlayPause;
     document.getElementById('ttsflow-autoplay').onclick = () => {
       settings.autoAdvance = !settings.autoAdvance;
-      saveSettings();
+      saveSettings(['autoAdvance']);
       renderAutoplay();
       toast(`Autoplay next chapter ${settings.autoAdvance ? 'on' : 'off'}.`);
     };
