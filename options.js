@@ -624,7 +624,7 @@ function bindCustomVoice() {
 // Known-good picks per language; otherwise the first single-speaker
 // medium-quality voice in that language.
 const RECOMMENDED = {
-  en: ['en_US-lessac-medium', 'en_US-amy-medium', 'en_GB-alba-medium'],
+  en: ['en_GB-alan-medium', 'en_GB-alba-medium', 'en_US-amy-medium'],
   es: ['es_ES-davefx-medium'],
   vi: ['vi_VN-vais1000-medium'],
   sv: ['sv_SE-nst-medium']
