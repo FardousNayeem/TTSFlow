@@ -152,7 +152,20 @@
     }
   }
 
+  // The query is part of the key: on sites like "read.php?chapter=12"
+  // every chapter used to share one saved position. Tracking parameters
+  // are dropped so a shared link still finds its place.
   function positionKey() {
+    const url = new URL(window.location.href);
+    for (const key of [...url.searchParams.keys()]) {
+      if (/^(utm_|fbclid$|gclid$|ref$|source$)/i.test(key)) url.searchParams.delete(key);
+    }
+    url.searchParams.sort();
+    return url.origin + url.pathname + url.search;
+  }
+
+  // Positions saved by 1.4.0 and earlier, keyed without the query.
+  function legacyPositionKey() {
     return window.location.origin + window.location.pathname;
   }
 
@@ -190,8 +203,9 @@
   async function forgetPosition() {
     try {
       const { positions = {} } = await browser.storage.local.get('positions');
-      if (!(positionKey() in positions)) return;
-      delete positions[positionKey()];
+      const keys = [positionKey(), legacyPositionKey()].filter((k) => k in positions);
+      if (!keys.length) return;
+      for (const key of keys) delete positions[key];
       await browser.storage.local.set({ positions });
     } catch (e) {
       /* best effort */
@@ -201,7 +215,7 @@
   async function loadPosition() {
     try {
       const { positions = {} } = await browser.storage.local.get('positions');
-      const entry = positions[positionKey()];
+      const entry = positions[positionKey()] || positions[legacyPositionKey()];
       if (!entry || !(entry.index > 0)) return 0;
       // Check the sentence is still the one saved. An edited chapter, or a
       // change in how the page is split into sentences, shifts every index.
@@ -1207,6 +1221,9 @@
     btn.setAttribute('aria-label', btn.title);
     if (dock) dock.classList.toggle('is-paused', !isPlaying);
     renderProgress();
+    // Every play/pause change passes through here, including the blocked-
+    // audio prompt, which used to leave the screen held on while paused.
+    syncWakeLock();
   }
 
   /* --- popovers --- */
@@ -1413,8 +1430,10 @@
     if (!dock) return;
     const target = e.target;
     if (target && (/^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName) || target.isContentEditable)) return;
-    // Space and Enter on a focused dock button already press that button.
-    if ((e.key === ' ' || e.key === 'Enter') && target instanceof Element && target.closest('#ttsflow-dock')) return;
+    // Space and Enter on a focused control already press it: a dock button,
+    // or the page's own link, button or checkbox.
+    if ((e.key === ' ' || e.key === 'Enter') && target instanceof Element &&
+        target.closest('#ttsflow-dock, #ttsflow-gesture, a[href], button, summary, label, [role="button"], [role="link"], [role="checkbox"], [role="tab"]')) return;
     if (e.altKey || e.ctrlKey || e.metaKey) return;
 
     if (e.key === 'Escape') {

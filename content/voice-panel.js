@@ -329,7 +329,9 @@
 
       this.panel.appendChild(footer);
       this.renderList();
-      search.focus();
+      // On a phone, focusing the search pops the keyboard up over the very
+      // list you opened the picker to see.
+      if (!window.matchMedia('(pointer: coarse)').matches) search.focus();
     }
 
     renderList() {
