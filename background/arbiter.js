@@ -51,7 +51,7 @@ globalThis.TTSFlowArbiter = (() => {
     Promise.resolve(browser.tabs.sendMessage(tabId, message)).catch(() => {});
   }
 
-  async function releaseTab(tabId) {
+  async function releaseTabNow(tabId) {
     const state = await readState();
     let dirty = false;
     if (state.ownerTabId === tabId) {
@@ -65,7 +65,24 @@ globalThis.TTSFlowArbiter = (() => {
     if (dirty) await writeState(state);
   }
 
-  async function handle(action, tabId, request) {
+  // Every handler reads, changes and writes the stored state. Two of them
+  // interleaving (a claim from one tab while another consumes its resume
+  // token) could each write back a stale copy, so they run one at a time.
+  let queue = Promise.resolve();
+
+  function handle(action, tabId, request) {
+    const run = queue.then(() => handleNow(action, tabId, request));
+    queue = run.catch(() => {});
+    return run;
+  }
+
+  async function releaseTab(tabId) {
+    const run = queue.then(() => releaseTabNow(tabId));
+    queue = run.catch(() => {});
+    return run;
+  }
+
+  async function handleNow(action, tabId, request) {
     const state = await readState();
 
     switch (action) {

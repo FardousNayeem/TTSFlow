@@ -40,9 +40,17 @@ browser.runtime.onConnect.addListener((port) => {
     // Nothing should keep talking while the grace period runs.
     Piper.stop();
     clearTimeout(shutdownTimer);
-    shutdownTimer = setTimeout(() => {
-      if (readingPorts === 0) Piper.shutdown();
-    }, SHUTDOWN_GRACE_MS);
+    const tryShutdown = () => {
+      if (readingPorts !== 0) return;
+      // A voice download outlives the reader that started it; killing the
+      // worker mid-transfer left the settings page waiting forever.
+      if (Piper.isBusy()) {
+        shutdownTimer = setTimeout(tryShutdown, SHUTDOWN_GRACE_MS);
+        return;
+      }
+      Piper.shutdown();
+    };
+    shutdownTimer = setTimeout(tryShutdown, SHUTDOWN_GRACE_MS);
   });
 });
 
