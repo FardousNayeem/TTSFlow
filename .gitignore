@@ -27,3 +27,6 @@ next-env.d.ts
 .vscode/
 
 .ruff_cache/
+
+# Extension builds
+web-ext-artifacts/
