@@ -334,9 +334,12 @@
 
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (node.nodeType === Node.ELEMENT_NODE) {
-        // A <br> ends a line visually but contributes no text of its own;
-        // without a gap "Chapter 1<br>Title" would read as "Chapter 1Title".
-        if (node.tagName === 'BR' && current) current.text += ' ';
+        // A <br> is a hard line break: chapter titles, scene breaks and
+        // paragraphs on sites that separate them with <br><br> instead of
+        // <p>. Ending the block here stops a sentence running across it, so
+        // "Chapter 12<br>The Fall<br>Rain hit..." is three things to say,
+        // not one breathless run-on.
+        if (node.tagName === 'BR') current = null;
         continue;
       }
 
@@ -347,6 +350,8 @@
 
       const block = blockFor(parent);
       if (!current || current.el !== block) {
+        // A block record per run of text; a <br> starts a new record even
+        // inside the same element.
         current = { el: block, text: '', pieces: [] };
         result.push(current);
       }
@@ -411,10 +416,88 @@
     const merged = [];
     for (const part of parts) {
       const previous = merged[merged.length - 1];
-      if (previous && ABBREVIATION.test(text.slice(previous.start, previous.end))) previous.end = part.end;
-      else merged.push({ ...part });
+      if (previous && (ABBREVIATION.test(text.slice(previous.start, previous.end)) ||
+          splitInsideWord(text, previous.end))) {
+        previous.end = part.end;
+      } else {
+        merged.push({ ...part });
+      }
     }
     return merged;
+  }
+
+  // A real sentence end is followed by a space. A "!" or "?" wedged between
+  // two letters ("o!ce", "speci?c") is a glyph standing in for a ligature:
+  // some sites draw "fi" and "ff" with a font that maps them onto
+  // punctuation, and Intl.Segmenter ended a sentence at every one of them.
+  function splitInsideWord(text, boundary) {
+    return /\p{L}[.!?]$/u.test(text.slice(Math.max(0, boundary - 2), boundary)) &&
+      /^\p{L}/u.test(text.slice(boundary, boundary + 1));
+  }
+
+  /* ---------------------------------------------------------------------
+     Spoken text cleanup
+
+     What the page shows and what the voice should say are not always the
+     same string. Only the spoken copy is changed; ranges still point at the
+     page's own text.
+     --------------------------------------------------------------------- */
+
+  const LIGATURES = {
+    '\uFB00': 'ff', '\uFB01': 'fi', '\uFB02': 'fl', '\uFB03': 'ffi',
+    '\uFB04': 'ffl', '\uFB05': 'st', '\uFB06': 'st'
+  };
+  // Soft hyphens and zero-width characters split words for the voice
+  // without showing on the page.
+  const INVISIBLE = /[\u00AD\u200B\u200C\u200D\u2060\uFEFF]/g;
+  // A symbol with a lowercase letter on both sides, e.g. the "$" in "o$ice".
+  const IN_WORD_SYMBOL = /(?<=\p{Ll})[!?$#%&*+=<>^~|\\/@](?=\p{Ll})/gu;
+  const LIGATURE_CANDIDATES = ['ffi', 'ffl', 'ff', 'fi', 'fl'];
+
+  let measureCtx = null;
+  const glyphCache = new Map(); // font + char -> replacement or ''
+
+  function fontOf(element) {
+    const style = getComputedStyle(element);
+    return `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  }
+
+  // Which ligature, if any, this symbol is drawn as in this font. A font
+  // that paints "$" as "ff" gives "$" exactly the advance of "ff", where a
+  // real dollar sign is about half that. Measured with the page's own font,
+  // so normal text with a stray "$" is left alone.
+  function ligatureFor(symbol, element) {
+    if (!element) return '';
+    const font = fontOf(element);
+    const key = `${font}\u0000${symbol}`;
+    if (glyphCache.has(key)) return glyphCache.get(key);
+
+    let found = '';
+    try {
+      if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
+      measureCtx.font = font;
+      const size = parseFloat(getComputedStyle(element).fontSize) || 16;
+      const width = measureCtx.measureText(symbol).width;
+      let best = size * 0.04;
+      for (const candidate of LIGATURE_CANDIDATES) {
+        const diff = Math.abs(measureCtx.measureText(candidate).width - width);
+        if (diff < best) {
+          best = diff;
+          found = candidate;
+        }
+      }
+    } catch (e) {
+      found = '';
+    }
+    glyphCache.set(key, found);
+    return found;
+  }
+
+  function spokenText(raw, element) {
+    let text = raw.replace(INVISIBLE, '');
+    text = text.replace(/[\uFB00-\uFB06]/g, (c) => LIGATURES[c] || c);
+    text = text.replace(IN_WORD_SYMBOL, (symbol) => ligatureFor(symbol, element) || symbol);
+    return text.replace(/\s+/g, ' ').trim();
   }
 
   function extractSentences(doc) {
@@ -440,7 +523,7 @@
 
       for (const { start, end } of splitSentences(block.text)) {
         const raw = block.text.slice(start, end);
-        const spoken = raw.replace(/\s+/g, ' ').trim();
+        const spoken = spokenText(raw, block.el);
         if (!/[\p{L}\p{N}]/u.test(spoken)) continue;
 
         const lead = raw.length - raw.trimStart().length;
