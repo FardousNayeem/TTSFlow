@@ -390,6 +390,12 @@ globalThis.TTSFlowPiper = (() => {
     return request;
   }
 
+  // Whether a transport command from this tab may touch playback. Commands
+  // without a tab (extension pages) and before any reader spoke always may.
+  function isListener(tabId) {
+    return tabId == null || listenerTabId == null || tabId === listenerTabId;
+  }
+
   // A download keeps the runtime busy even when no tab is reading.
   function isBusy() {
     return downloads.size > 0;
@@ -437,6 +443,6 @@ globalThis.TTSFlowPiper = (() => {
     speak, pause, resume, stop, setRate,
     previewVoice, stopPreview, PREVIEW_TEXT,
     list, download, remove, flush,
-    clearAudioCache, shutdown, isBusy
+    clearAudioCache, shutdown, isBusy, isListener
   };
 })();

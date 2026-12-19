@@ -101,17 +101,20 @@ async function route(request, sender) {
         tabId
       });
 
+    // Transport controls name their tab. A tab that has just lost the
+    // reader to another one tears down with a stop, and that stop used to
+    // land after the new tab's first sentence and silence it for good.
     case 'TTSFLOW_PIPER_PAUSE':
-      return Piper.pause();
+      return Piper.isListener(tabId) ? Piper.pause() : { ok: true, ignored: true };
 
     case 'TTSFLOW_PIPER_RESUME':
-      return Piper.resume();
+      return Piper.isListener(tabId) ? Piper.resume() : { ok: true, ignored: true };
 
     case 'TTSFLOW_PIPER_STOP':
-      return Piper.stop();
+      return Piper.isListener(tabId) ? Piper.stop() : { ok: true, ignored: true };
 
     case 'TTSFLOW_PIPER_RATE':
-      return Piper.setRate(request.rate);
+      return Piper.isListener(tabId) ? Piper.setRate(request.rate) : { ok: true, ignored: true };
 
     case 'TTSFLOW_PIPER_PREVIEW':
       return Piper.previewVoice({
