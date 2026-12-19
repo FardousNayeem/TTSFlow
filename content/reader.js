@@ -849,9 +849,51 @@
     };
   }
 
+  /* ---------------------------------------------------------------------
+     Time left. The pace is learnt from sentences that played through
+     without a pause or a jump, in characters per second at 1x, so the
+     estimate fits the voice actually in use.
+     --------------------------------------------------------------------- */
+
+  let charsPerSecond = 15;
+  let sentenceStartedAt = 0;
+
+  function notePace() {
+    if (!sentenceStartedAt) return;
+    const seconds = (Date.now() - sentenceStartedAt) / 1000;
+    sentenceStartedAt = 0;
+    const text = sentences[currentIndex] || '';
+    if (seconds < 0.4 || text.length < 20) return;
+    const pace = text.length / seconds / (settings.speed || 1);
+    if (pace < 4 || pace > 45) return;
+    charsPerSecond = charsPerSecond * 0.8 + pace * 0.2;
+  }
+
+  function minutesLeft() {
+    if (!sentences.length) return null;
+    let chars = 0;
+    for (let i = currentIndex; i < sentences.length; i++) chars += sentences[i].length;
+    return Math.ceil(chars / (charsPerSecond * (settings.speed || 1)) / 60);
+  }
+
+  // What the popup shows about this tab's reader.
+  function readerState() {
+    if (!dock) return null;
+    let voice = settings.voiceName || '';
+    if (settings.engine === 'piper' && settings.voiceSpeaker > 0) voice += ` #${settings.voiceSpeaker + 1}`;
+    return {
+      playing: isPlaying,
+      progress: sentences.length ? (currentIndex + 1) / sentences.length : 0,
+      total: sentences.length,
+      minutesLeft: minutesLeft(),
+      voice
+    };
+  }
+
   function wireEngine(candidate) {
     candidate.onended = () => {
       if (!isPlaying) return;
+      notePace();
       if (currentIndex >= sentences.length - 1) {
         goToNextChapter();
       } else {
@@ -1289,7 +1331,9 @@
       else if (!isPlaying) state = 'Paused';
       text.textContent = state;
       text.classList.toggle('is-state', state !== percent);
-      text.title = `Sentence ${currentIndex + 1} of ${sentences.length} (${percent})`;
+      const left = minutesLeft();
+      const leftText = left == null ? '' : left < 1 ? ', under a minute left' : `, about ${left} min left`;
+      text.title = `Sentence ${currentIndex + 1} of ${sentences.length} (${percent}${leftText})`;
     }
   }
 
@@ -1552,10 +1596,15 @@
       // and pausing only the neural engine left it talking.
       if (systemFallback) nativeEngine.stop();
       else activeEngine().pause();
+      sentenceStartedAt = 0;
       savePosition();
       syncWakeLock();
       return;
     }
+
+    // A neural resume does not go through playCurrentSentence, so a
+    // preview would keep talking over it.
+    stopVoicePreview();
 
     // resume() only revives a *paused* engine. An engine that was stopped
     // (end of chapter, a blocked start) has also handed back the reader
@@ -1572,12 +1621,14 @@
 
   function playCurrentSentence() {
     if (!isPlaying) return;
+    stopVoicePreview();
     refreshIfStale();
     const text = sentences[currentIndex];
     if (!text) return;
 
     if (dismissGesturePrompt) dismissGesturePrompt();
     systemFallback = false;
+    sentenceStartedAt = Date.now();
     highlightCurrentSentence();
     chapterFinished = false;
     savePositionSoon();
@@ -1909,10 +1960,17 @@
         return Promise.resolve({ ok: true });
 
       case 'TTSFLOW_PING':
-        return Promise.resolve({ ok: true, running: !!dock });
+        return Promise.resolve({ ok: true, running: !!dock, state: readerState() });
 
       case 'TTSFLOW_PIPER_PROGRESS':
         if (voicePanel) voicePanel.handleProgress(request.voiceId, request.loaded, request.total);
+        return false;
+
+      case 'TTSFLOW_PIPER_PREVIEW_ENDED':
+        if (previewKey && previewKey.startsWith('piper:')) {
+          previewKey = null;
+          if (voicePanel) voicePanel.setPreviewing(null);
+        }
         return false;
 
       case 'TTSFLOW_PIPER_ENDED':

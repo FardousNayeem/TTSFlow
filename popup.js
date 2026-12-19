@@ -1,6 +1,5 @@
 const startBtn = document.getElementById('startBtn');
 const settingsBtn = document.getElementById('settingsBtn');
-const clearCacheBtn = document.getElementById('clearCacheBtn');
 const statusEl = document.getElementById('status');
 
 // Order matters: the reader depends on icons, engines and the voice panel.
@@ -30,14 +29,6 @@ async function send(tabId, message) {
   }
 }
 
-async function bg(action) {
-  try {
-    return (await browser.runtime.sendMessage({ action })) || {};
-  } catch (e) {
-    return { error: String(e.message || e) };
-  }
-}
-
 // The content scripts are missing on pages that were already open when the
 // extension was installed or reloaded. Inject them rather than failing
 // silently, which is what the old popup did.
@@ -54,15 +45,36 @@ async function ensureContentScripts(tabId) {
   return !!(await send(tabId, { action: 'TTSFLOW_PING' }));
 }
 
-function render() {
-  startBtn.textContent = running ? 'Stop Playing' : 'Start Playing';
+// "Stop Playing" used to show whenever a reader was open, paused or not.
+// The state card says which, and the button says what it does.
+function render(state) {
+  startBtn.textContent = running ? 'Stop reading' : 'Start Playing';
   startBtn.classList.toggle('stop', running);
+
+  const card = document.getElementById('state');
+  card.hidden = !running || !state;
+  if (card.hidden) return;
+
+  document.getElementById('stateTitle').textContent = state.playing ? 'Playing' : 'Paused';
+  const parts = [];
+  if (state.total) parts.push(`${Math.round(state.progress * 100)}%`);
+  if (state.minutesLeft != null) parts.push(minutesLabel(state.minutesLeft));
+  if (state.voice) parts.push(state.voice);
+  document.getElementById('stateMeta').textContent = parts.join(' · ');
+  document.getElementById('stateBar').style.width = `${Math.round((state.progress || 0) * 100)}%`;
+}
+
+function minutesLabel(minutes) {
+  if (minutes < 1) return 'under a minute left';
+  if (minutes < 60) return `${minutes} min left`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h} h ${m} min left` : `${h} h left`;
 }
 
 function paintIcons() {
   document.getElementById('logo').src = browser.runtime.getURL('icon-128.png');
   settingsBtn.prepend(TTSFlow.icon('settings', { size: 17 }));
-  clearCacheBtn.prepend(TTSFlow.icon('broom', { size: 17 }));
   document.getElementById('repoLink').prepend(TTSFlow.icon('github', { size: 17 }));
   document.getElementById('issueLink').prepend(TTSFlow.icon('bug', { size: 17 }));
   document.getElementById('rateLink').prepend(TTSFlow.icon('star', { size: 17 }));
@@ -108,29 +120,6 @@ settingsBtn.addEventListener('click', () => {
   window.close();
 });
 
-clearCacheBtn.addEventListener('click', async () => {
-  clearCacheBtn.disabled = true;
-  status('Clearing…');
-
-  const reply = await bg('TTSFLOW_CLEAR_CACHE');
-  clearCacheBtn.disabled = false;
-
-  if (reply.error) {
-    status(`Could not clear: ${reply.error}`, 'error');
-    return;
-  }
-  // Say what actually happened, and be explicit that voices are untouched.
-  const parts = [];
-  if (reply.positions) parts.push(`${reply.positions} saved position${reply.positions === 1 ? '' : 's'}`);
-  if (reply.audio) parts.push(`${reply.audio} cached clip${reply.audio === 1 ? '' : 's'}`);
-  status(
-    parts.length
-      ? `Cleared ${parts.join(' and ')}. Downloaded voices kept.`
-      : 'Nothing was cached.',
-    'ok'
-  );
-});
-
 /* ---------------------------------------------------------------------
    Boot
    --------------------------------------------------------------------- */
@@ -149,7 +138,7 @@ async function init() {
 
   const pong = await send(tab.id, { action: 'TTSFLOW_PING' });
   running = !!(pong && pong.running);
-  render();
+  render(pong && pong.state);
 }
 
 init();
