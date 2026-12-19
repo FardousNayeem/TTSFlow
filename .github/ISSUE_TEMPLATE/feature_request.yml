@@ -1,0 +1,23 @@
+name: Feature request
+description: An idea that would make listening better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like TTSFlow to do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why does it matter to you?
+      description: The situation where you miss it, for example listening on a phone with the screen off.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where do you use TTSFlow?
+      multiple: true
+      options:
+        - Firefox for Android
+        - Desktop Firefox

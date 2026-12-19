@@ -1,0 +1,46 @@
+name: Bug report
+description: Something reads wrong, stops, or breaks on a site
+labels: [bug]
+body:
+  - type: input
+    id: url
+    attributes:
+      label: Page URL
+      description: A chapter where it happens. Most reading bugs depend on the site.
+      placeholder: https://www.royalroad.com/fiction/...
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you heard or saw, and what you expected instead. Quote the exact text if a sentence is cut or misread.
+    validations:
+      required: true
+  - type: dropdown
+    id: voice
+    attributes:
+      label: Voice type
+      options:
+        - System voice
+        - Neural (Piper) voice
+        - Both
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Firefox for Android
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Firefox and TTSFlow versions
+      description: TTSFlow's version is at the bottom of its popup.
+      placeholder: Firefox 147, TTSFlow 1.4.0
