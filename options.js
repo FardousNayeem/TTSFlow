@@ -87,10 +87,10 @@ function bindPlayback() {
 
   const pitch = $('pitch');
   pitch.value = String(settings.pitch);
-  $('pitch-value').textContent = settings.pitch.toFixed(2);
+  $('pitch-value').textContent = formatSpeed(settings.pitch);
   pitch.addEventListener('input', () => {
     const value = parseFloat(pitch.value);
-    $('pitch-value').textContent = value.toFixed(2);
+    $('pitch-value').textContent = formatSpeed(value);
     saveSoon('pitch', value);
   });
 
@@ -230,6 +230,11 @@ async function previewNeural(voice) {
    --------------------------------------------------------------------- */
 
 async function loadPiperVoices() {
+  await loadPiperCatalogue();
+  showWelcome();
+}
+
+async function loadPiperCatalogue() {
   const list = $('voice-list');
   list.textContent = '';
   list.appendChild(Object.assign(document.createElement('p'), {
@@ -406,6 +411,7 @@ function voiceActions(voice) {
 }
 
 async function downloadVoice(voice) {
+  if (downloading.has(voice.id)) return false;
   downloading.set(voice.id, { loaded: 0, total: voice.bytes });
   renderVoices();
   status(`Downloading ${voice.name} (${mb(voice.bytes)})…`);
@@ -413,13 +419,88 @@ async function downloadVoice(voice) {
   const reply = await bg('TTSFLOW_PIPER_DOWNLOAD', { voiceId: voice.id });
   downloading.delete(voice.id);
 
-  if (reply.error) {
+  const ok = !reply.error;
+  if (!ok) {
     status(`Could not download ${voice.name}: ${reply.error}`, true);
   } else {
     voice.installed = true;
     status(`${voice.name} is ready to use.`);
   }
   renderVoices();
+  return ok;
+}
+
+/* ---------------------------------------------------------------------
+   First run
+
+   Most readers never find the neural voices, which are the best thing
+   TTSFlow has. On install the background opens this page with a flag
+   set, and a card suggests one voice in the reader's own language.
+   --------------------------------------------------------------------- */
+
+// Known-good picks per language; otherwise the first single-speaker
+// medium-quality voice in that language.
+const RECOMMENDED = {
+  en: ['en_US-lessac-medium', 'en_US-amy-medium', 'en_GB-alba-medium'],
+  es: ['es_ES-davefx-medium'],
+  vi: ['vi_VN-vais1000-medium'],
+  sv: ['sv_SE-nst-medium']
+};
+const QUALITY_ORDER = ['medium', 'low', 'high', 'x_low'];
+
+function recommendedVoice() {
+  for (const lang of LANGS) {
+    const inLang = piperVoices.filter((v) => TTSFlow.primaryLanguage(v.languageCode) === lang);
+    if (!inLang.length) continue;
+    for (const id of RECOMMENDED[lang] || []) {
+      const hit = inLang.find((v) => v.id === id);
+      if (hit) return hit;
+    }
+    const single = inLang.filter((v) => (v.speakers || 1) === 1);
+    const pool = single.length ? single : inLang;
+    pool.sort((a, b) => QUALITY_ORDER.indexOf(a.quality) - QUALITY_ORDER.indexOf(b.quality));
+    return pool[0];
+  }
+  return null;
+}
+
+async function dismissWelcome() {
+  $('welcome').hidden = true;
+  await browser.storage.local.remove('welcomePending');
+}
+
+async function showWelcome() {
+  const { welcomePending } = await browser.storage.local.get('welcomePending');
+  if (!welcomePending) return;
+
+  // The catalogue did not load (offline, or no runtime): try next time.
+  if (!piperVoices.length) return;
+
+  // Someone who already has a neural voice needs no suggestion.
+  const voice = recommendedVoice();
+  if (!voice || piperVoices.some((v) => v.installed)) {
+    dismissWelcome();
+    return;
+  }
+
+  const get = $('welcome-get');
+  get.textContent = `Download ${voice.name} (${voice.languageCode}, ${mb(voice.bytes)}) and use it`;
+  $('welcome').hidden = false;
+
+  get.addEventListener('click', async () => {
+    get.disabled = true;
+    get.textContent = `Downloading ${voice.name}…`;
+    if (await downloadVoice(voice)) {
+      await save({ engine: 'piper', voiceId: voice.id, voiceName: voice.name, voiceSpeaker: 0 });
+      renderVoices();
+      status(`Now reading with ${voice.name}. Open a chapter and press Start Playing.`);
+      dismissWelcome();
+    } else {
+      get.disabled = false;
+      get.textContent = `Try downloading ${voice.name} again`;
+    }
+  });
+  $('welcome-dismiss').addEventListener('click', dismissWelcome);
 }
 
 async function removeVoice(voice) {
@@ -514,7 +595,7 @@ browser.storage.onChanged.addListener((changes, area) => {
     if (Number.isFinite(value) && document.activeElement !== slider) {
       settings.pitch = value;
       slider.value = String(value);
-      $('pitch-value').textContent = value.toFixed(2);
+      $('pitch-value').textContent = formatSpeed(value);
     }
   }
 

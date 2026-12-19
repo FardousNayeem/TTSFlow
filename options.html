@@ -4,26 +4,62 @@
   <meta charset="utf-8">
   <title>TTSFlow Settings</title>
   <style>
-    :root { color-scheme: dark; }
+    /* Same palette as the in-page reader (styles.css) and the popup: one
+       emerald accent, light and dark from the system theme. */
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f4f5;
+      --card: #ffffff;
+      --field: #ffffff;
+      --line: rgba(24, 24, 27, 0.1);
+      --line-strong: rgba(24, 24, 27, 0.18);
+      --hover: rgba(24, 24, 27, 0.05);
+      --text: #27272a;
+      --text-strong: #18181b;
+      --text-dim: #71717a;
+      --accent: #059669;
+      --accent-hover: #047857;
+      --accent-ink: #ffffff;
+      --accent-soft: rgba(5, 150, 105, 0.1);
+      --danger: #b91c1c;
+      --danger-soft: rgba(185, 28, 28, 0.08);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #161618;
+        --card: #1f1f22;
+        --field: #18181b;
+        --line: rgba(255, 255, 255, 0.08);
+        --line-strong: rgba(255, 255, 255, 0.16);
+        --hover: rgba(255, 255, 255, 0.05);
+        --text: #d4d4d8;
+        --text-strong: #f4f4f5;
+        --text-dim: #a1a1aa;
+        --accent: #34d399;
+        --accent-hover: #6ee7b7;
+        --accent-ink: #052e1f;
+        --accent-soft: rgba(52, 211, 153, 0.12);
+        --danger: #f87171;
+        --danger-soft: rgba(248, 113, 113, 0.1);
+      }
+    }
     body {
       margin: 0;
       padding: 32px 20px 60px;
-      background: #1a1a1a;
-      color: #ddd;
-      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, sans-serif;
       font-size: 14px;
       line-height: 1.5;
     }
     .wrap { max-width: 680px; margin: 0 auto; }
-
     header { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
     header img { width: 36px; height: 36px; border-radius: 8px; }
-    header h1 { margin: 0; font-size: 22px; font-weight: 600; }
-
+    header h1 { margin: 0; font-size: 22px; font-weight: 600; color: var(--text-strong); }
     section {
-      background: #212121;
-      border: 1px solid rgba(255,255,255,0.08);
-      border-radius: 10px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
       padding: 20px 22px;
       margin-bottom: 18px;
     }
@@ -32,89 +68,75 @@
       font-size: 12px;
       text-transform: uppercase;
       letter-spacing: 0.8px;
-      color: #8f8f8f;
+      color: var(--text-dim);
       font-weight: 600;
     }
-    section > p.hint { margin: 0 0 16px; color: #8a8a8a; font-size: 12.5px; }
-
+    section > p.hint { margin: 0 0 16px; color: var(--text-dim); font-size: 12.5px; }
     .field {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 20px;
       padding: 11px 0;
-      border-bottom: 1px solid rgba(255,255,255,0.05);
+      border-bottom: 1px solid var(--line);
     }
     .field:last-child { border-bottom: none; }
     .field .label { flex: 1; min-width: 0; }
-    .field .label strong { display: block; font-weight: 500; color: #eee; font-size: 13.5px; }
-    .field .label span { display: block; color: #888; font-size: 12px; margin-top: 2px; }
-
-    input[type="range"] { width: 180px; accent-color: #4CAF50; cursor: pointer; }
-    input[type="checkbox"] { width: 17px; height: 17px; accent-color: #4CAF50; cursor: pointer; }
-    select {
-      background: #171717;
-      color: #eee;
-      border: 1px solid rgba(255,255,255,0.16);
-      border-radius: 6px;
-      padding: 7px 10px;
+    .field .label strong { display: block; font-weight: 500; color: var(--text-strong); font-size: 13.5px; }
+    .field .label span { display: block; color: var(--text-dim); font-size: 12px; margin-top: 2px; }
+    input[type="range"] { width: 180px; accent-color: var(--accent); cursor: pointer; }
+    input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; flex: none; }
+    select, input[type="number"], #voice-search {
+      background: var(--field);
+      color: var(--text-strong);
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
       font-family: inherit;
       font-size: 13px;
-      min-width: 210px;
-      max-width: 260px;
-      cursor: pointer;
     }
-    .speed-value { font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; color: #bbb; }
+    select { padding: 7px 10px; min-width: 210px; max-width: 260px; cursor: pointer; }
+    .speed-value { font-variant-numeric: tabular-nums; min-width: 40px; text-align: right; color: var(--text); }
     .row { display: flex; align-items: center; gap: 12px; }
-
     button {
-      background: #2f2f2f;
-      color: #eee;
-      border: 1px solid rgba(255,255,255,0.16);
-      border-radius: 6px;
+      background: var(--field);
+      color: var(--text-strong);
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
       padding: 8px 15px;
       font-family: inherit;
       font-size: 13px;
       cursor: pointer;
       transition: background 0.15s ease, border-color 0.15s ease;
     }
-    button:hover:not(:disabled) { background: #3a3a3a; border-color: rgba(255,255,255,0.3); }
+    button:hover:not(:disabled) { background: var(--hover); border-color: var(--text-dim); }
     button:disabled { opacity: 0.5; cursor: default; }
-    button.danger { color: #e58b83; border-color: rgba(229,139,131,0.4); }
-    button.danger:hover:not(:disabled) { background: #3a2523; }
-
+    button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+    button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+    button.danger { color: var(--danger); border-color: var(--danger); }
+    button.danger:hover:not(:disabled) { background: var(--danger-soft); }
     #voice-search {
       width: 100%;
       box-sizing: border-box;
-      background: #171717;
-      border: 1px solid rgba(255,255,255,0.16);
-      border-radius: 6px;
       padding: 9px 11px;
-      color: #eee;
-      font-family: inherit;
-      font-size: 13px;
       margin-bottom: 10px;
       outline: none;
     }
-    #voice-search:focus { border-color: #4CAF50; }
-
+    #voice-search:focus { border-color: var(--accent); }
     #voice-list { max-height: 340px; overflow-y: auto; margin: 0 -6px; }
     .voice {
       display: flex;
       align-items: center;
       gap: 12px;
       padding: 9px 10px;
-      border-radius: 6px;
+      border-radius: 8px;
     }
-    .voice:hover { background: rgba(255,255,255,0.05); }
+    .voice:hover { background: var(--hover); }
     .voice .info { flex: 1; min-width: 0; }
-    .voice .info strong { display: block; font-weight: 500; font-size: 13px; color: #eee; }
-    .voice .info span { font-size: 11.5px; color: #8a8a8a; }
-    .voice .installed { color: #6fbf73; font-size: 11.5px; }
-
-    .bar { width: 90px; height: 5px; background: rgba(255,255,255,0.14); border-radius: 3px; overflow: hidden; }
-    .bar div { height: 100%; background: #4CAF50; transition: width 0.2s ease; }
-    .pct { font-size: 11.5px; color: #999; min-width: 34px; font-variant-numeric: tabular-nums; }
+    .voice .info strong { display: block; font-weight: 500; font-size: 13px; color: var(--text-strong); }
+    .voice .info span { font-size: 11.5px; color: var(--text-dim); }
+    .bar { width: 90px; height: 5px; background: var(--line-strong); border-radius: 3px; overflow: hidden; }
+    .bar div { height: 100%; background: var(--accent); transition: width 0.2s ease; }
+    .pct { font-size: 11.5px; color: var(--text-dim); min-width: 34px; font-variant-numeric: tabular-nums; }
     .icon-btn {
       width: 34px;
       height: 32px;
@@ -124,28 +146,30 @@
       justify-content: center;
       flex: none;
     }
-    button:focus-visible, select:focus-visible, input:focus-visible {
-      outline: 2px solid #4CAF50;
+    button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible {
+      outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
     @media (prefers-reduced-motion: reduce) {
       button, .bar div { transition: none; }
     }
+    .status { margin-top: 14px; font-size: 12.5px; color: var(--accent); min-height: 18px; }
+    .status.error { color: var(--danger); }
+    .muted { color: var(--text-dim); font-size: 12.5px; }
+    .speaker { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-dim); margin-top: 6px; }
+    .speaker input { width: 72px; padding: 5px 8px; font-size: 12.5px; }
 
-    .status { margin-top: 14px; font-size: 12.5px; color: #6fbf73; min-height: 18px; }
-    .status.error { color: #e58b83; }
-    .muted { color: #8a8a8a; font-size: 12.5px; }
-    .speaker { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #9a9a9a; margin-top: 6px; }
-    .speaker input {
-      width: 72px;
-      background: #171717;
-      color: #eee;
-      border: 1px solid rgba(255,255,255,0.16);
-      border-radius: 6px;
-      padding: 5px 8px;
-      font-family: inherit;
-      font-size: 12.5px;
+    /* First run: one suggested neural voice in the reader's language. */
+    #welcome {
+      border-color: var(--accent);
+      background: var(--accent-soft);
     }
+    #welcome[hidden] { display: none; }
+    #welcome h2 { color: var(--accent); }
+    #welcome p { margin: 0 0 14px; }
+    #welcome .row { flex-wrap: wrap; }
+    #welcome-dismiss { background: transparent; border-color: transparent; color: var(--text-dim); }
+
     footer {
       display: flex;
       flex-wrap: wrap;
@@ -153,13 +177,12 @@
       gap: 6px 18px;
       margin-top: 26px;
       padding-top: 16px;
-      border-top: 1px solid rgba(255,255,255,0.08);
+      border-top: 1px solid var(--line);
       font-size: 12.5px;
-      color: #8a8a8a;
+      color: var(--text-dim);
     }
-    footer a { display: inline-flex; align-items: center; gap: 6px; color: #b8b8b8; text-decoration: none; }
-    footer a:hover { color: #fff; text-decoration: underline; }
-    footer a:focus-visible { outline: 2px solid #4CAF50; outline-offset: 2px; border-radius: 3px; }
+    footer a { display: inline-flex; align-items: center; gap: 6px; color: var(--text); text-decoration: none; }
+    footer a:hover { color: var(--text-strong); text-decoration: underline; }
     footer .spacer { flex: 1; }
   </style>
 </head>
@@ -169,6 +192,19 @@
       <img id="logo" alt="">
       <h1>TTSFlow Settings</h1>
     </header>
+
+    <section id="welcome" hidden aria-labelledby="welcome-title">
+      <h2 id="welcome-title">Welcome to TTSFlow</h2>
+      <p>
+        Open a chapter, press the TTSFlow button, then <strong>Start Playing</strong>. For a
+        voice that sounds far more natural, download a neural voice. It runs offline on
+        your device.
+      </p>
+      <div class="row">
+        <button class="primary" id="welcome-get"></button>
+        <button id="welcome-dismiss">Not now</button>
+      </div>
+    </section>
 
     <section>
       <h2>Playback</h2>
@@ -192,7 +228,7 @@
         </div>
         <div class="row">
           <input type="range" id="pitch" min="0.7" max="1.4" step="0.05">
-          <span class="speed-value" id="pitch-value">1.00</span>
+          <span class="speed-value" id="pitch-value">1.0×</span>
         </div>
       </div>
 
@@ -229,11 +265,29 @@
     </section>
 
     <section>
-      <h2>Voice</h2>
+      <h2>Neural voices</h2>
       <p class="hint">
-        System voices come from your operating system and need no download. On Linux they
-        come from speech-dispatcher and usually sound robotic. The neural voices below run
-        locally on your computer and sound far better.
+        Natural-sounding voices that run offline on your device. Each is downloaded once
+        and is its own model, so deleting one does not affect the others. Press play on a
+        downloaded voice to hear a sample.
+      </p>
+      <input type="search" id="voice-search" placeholder="Search by name or language, e.g. &quot;amy&quot; or &quot;de&quot;…">
+      <div id="voice-list"></div>
+      <div class="field">
+        <div class="label">
+          <strong id="voice-summary">No neural voices downloaded</strong>
+          <span>Stored on this device only.</span>
+        </div>
+        <button id="delete-all" class="danger" disabled>Delete all voices</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>System voice</h2>
+      <p class="hint">
+        Voices from your operating system. They need no download and work everywhere, but
+        usually sound flatter than the neural voices above, and on Linux (speech-dispatcher)
+        often robotic. Choosing one here switches reading to it.
       </p>
 
       <div class="field">
@@ -245,24 +299,6 @@
           <select id="system-voice"></select>
           <button class="icon-btn" id="system-preview" title="Preview this voice"></button>
         </div>
-      </div>
-    </section>
-
-    <section>
-      <h2>Neural voices</h2>
-      <p class="hint">
-        Downloaded once and then used offline. Each voice is a self-contained model, so
-        deleting one does not affect the others. Press play on any downloaded voice to
-        hear it read a sample.
-      </p>
-      <input type="search" id="voice-search" placeholder="Search by name or language, e.g. &quot;amy&quot; or &quot;de&quot;…">
-      <div id="voice-list"></div>
-      <div class="field">
-        <div class="label">
-          <strong id="voice-summary">No neural voices downloaded</strong>
-          <span>Stored on this computer only.</span>
-        </div>
-        <button id="delete-all" class="danger" disabled>Delete all voices</button>
       </div>
     </section>
 

@@ -7,7 +7,17 @@ const Piper = globalThis.TTSFlowPiper;
 
 // A restart must never resume reading on its own.
 browser.runtime.onStartup.addListener(Arbiter.clearState);
-browser.runtime.onInstalled.addListener(Arbiter.clearState);
+browser.runtime.onInstalled.addListener((details) => {
+  Arbiter.clearState();
+  // First install only: open Settings, where a card suggests a neural
+  // voice in the reader's language. Updates stay quiet.
+  if (details && details.reason === 'install' && !details.temporary) {
+    browser.storage.local.set({ welcomePending: true }).then(
+      () => browser.runtime.openOptionsPage(),
+      () => {}
+    );
+  }
+});
 
 browser.tabs.onRemoved.addListener((tabId) => Arbiter.releaseTab(tabId));
 
