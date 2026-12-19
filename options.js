@@ -17,10 +17,14 @@ const DEFAULTS = {
   engine: 'native',
   voiceName: '',
   voiceId: '',
+  voiceSpeaker: 0,
   autoAdvance: true,
   resumePosition: true,
-  autoScroll: true
+  autoScroll: true,
+  keepAwake: false
 };
+
+const TOGGLES = ['autoAdvance', 'resumePosition', 'autoScroll', 'keepAwake'];
 
 const $ = (id) => document.getElementById(id);
 const mb = (bytes) =>
@@ -90,7 +94,7 @@ function bindPlayback() {
     saveSoon('pitch', value);
   });
 
-  for (const key of ['autoAdvance', 'resumePosition', 'autoScroll']) {
+  for (const key of TOGGLES) {
     const box = $(key);
     box.checked = settings[key];
     box.addEventListener('change', () => save({ [key]: box.checked }));
@@ -206,6 +210,7 @@ async function previewNeural(voice) {
 
   const reply = await bg('TTSFLOW_PIPER_PREVIEW', {
     voiceId: voice.id,
+    speaker: speakerFor(voice),
     rate: settings.speed,
     pitch: settings.pitch,
     text: SAMPLE_TEXT
@@ -248,16 +253,28 @@ async function loadPiperVoices() {
   renderVoices();
 }
 
+// The catalogue is well over a hundred voices. With no search, show what
+// is downloaded plus voices in the browser's languages (and English), so a
+// Vietnamese or Swedish reader is not shown an English-only list.
+const LANGS = TTSFlow.preferredLanguages('');
+const langRank = (v) => {
+  const i = LANGS.indexOf(TTSFlow.primaryLanguage(v.languageCode));
+  return i < 0 ? LANGS.length : i;
+};
+
 function visibleVoices() {
   const term = $('voice-search').value.trim().toLowerCase();
-  if (!term) {
-    // The catalogue is well over a hundred voices; default to English plus
-    // anything already downloaded.
-    return piperVoices.filter((v) => v.installed || v.languageCode.startsWith('en'));
-  }
+  if (!term) return piperVoices.filter((v) => v.installed || langRank(v) < LANGS.length);
   return piperVoices.filter((v) =>
     `${v.name} ${v.languageCode} ${v.languageName} ${v.quality}`.toLowerCase().includes(term)
   );
+}
+
+// The speaker this voice will read with: the saved one for the voice in
+// use, otherwise the model's first.
+function speakerFor(voice) {
+  const active = settings.engine === 'piper' && settings.voiceId === voice.id;
+  return active ? settings.voiceSpeaker || 0 : 0;
 }
 
 function renderVoices() {
@@ -272,7 +289,10 @@ function renderVoices() {
   $('delete-all').disabled = installed.length === 0;
 
   const voices = visibleVoices().sort(
-    (a, b) => Number(b.installed) - Number(a.installed) || a.name.localeCompare(b.name)
+    (a, b) =>
+      Number(b.installed) - Number(a.installed) ||
+      langRank(a) - langRank(b) ||
+      a.name.localeCompare(b.name)
   );
 
   if (!voices.length) {
@@ -297,8 +317,29 @@ function voiceRow(voice) {
   name.textContent = voice.name;
   const meta = document.createElement('span');
   const active = settings.engine === 'piper' && settings.voiceId === voice.id;
-  meta.textContent = `${voice.languageCode} · ${voice.quality} · ${mb(voice.bytes)}${active ? ' · in use' : ''}`;
+  const speakers = voice.speakers > 1 ? ` · ${voice.speakers} speakers` : '';
+  meta.textContent = `${voice.languageCode} · ${voice.quality} · ${mb(voice.bytes)}${speakers}${active ? ' · in use' : ''}`;
   info.append(name, meta);
+
+  // Multi-speaker models are many voices in one download. Pick one here;
+  // the play button previews whichever is chosen.
+  if (active && voice.installed && voice.speakers > 1) {
+    const wrap = document.createElement('label');
+    wrap.className = 'speaker';
+    wrap.append('Speaker');
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.min = '1';
+    input.max = String(voice.speakers);
+    input.value = String((settings.voiceSpeaker || 0) + 1);
+    input.addEventListener('change', () => {
+      const n = Math.min(voice.speakers, Math.max(1, parseInt(input.value, 10) || 1));
+      input.value = String(n);
+      save({ voiceSpeaker: n - 1 });
+    });
+    wrap.append(input, `of ${voice.speakers}`);
+    info.appendChild(wrap);
+  }
 
   row.append(info, voiceActions(voice));
   return row;
@@ -338,7 +379,7 @@ function voiceActions(voice) {
     use.textContent = 'Use';
     use.disabled = settings.engine === 'piper' && settings.voiceId === voice.id;
     use.addEventListener('click', async () => {
-      await save({ engine: 'piper', voiceId: voice.id, voiceName: voice.name });
+      await save({ engine: 'piper', voiceId: voice.id, voiceName: voice.name, voiceSpeaker: 0 });
       status(`Now reading with ${voice.name}.`);
       renderVoices();
     });
@@ -451,19 +492,58 @@ browser.runtime.onMessage.addListener((request) => {
   return false;
 });
 
-// Speed changed from the reader's dock while this page is open.
+// Settings changed from the reader's dock (speed, autoplay, voice) while
+// this page is open. Only speed used to be mirrored, so the page showed
+// stale toggles and an old "in use" voice.
 browser.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !changes.speed) return;
-  const value = parseFloat(changes.speed.newValue);
-  const slider = $('speed');
-  if (!Number.isFinite(value) || document.activeElement === slider) return;
-  settings.speed = value;
-  slider.value = String(value);
-  $('speed-value').textContent = formatSpeed(value);
+  if (area !== 'local') return;
+
+  if (changes.speed) {
+    const value = parseFloat(changes.speed.newValue);
+    const slider = $('speed');
+    if (Number.isFinite(value) && document.activeElement !== slider) {
+      settings.speed = value;
+      slider.value = String(value);
+      $('speed-value').textContent = formatSpeed(value);
+    }
+  }
+
+  if (changes.pitch) {
+    const value = parseFloat(changes.pitch.newValue);
+    const slider = $('pitch');
+    if (Number.isFinite(value) && document.activeElement !== slider) {
+      settings.pitch = value;
+      slider.value = String(value);
+      $('pitch-value').textContent = value.toFixed(2);
+    }
+  }
+
+  for (const key of TOGGLES) {
+    if (changes[key] && typeof changes[key].newValue === 'boolean') {
+      settings[key] = changes[key].newValue;
+      $(key).checked = settings[key];
+    }
+  }
+
+  let voiceChanged = false;
+  for (const key of ['engine', 'voiceId', 'voiceName', 'voiceSpeaker']) {
+    if (changes[key] && changes[key].newValue !== undefined && changes[key].newValue !== settings[key]) {
+      settings[key] = changes[key].newValue;
+      voiceChanged = true;
+    }
+  }
+  if (voiceChanged) {
+    if (settings.engine === 'native' && settings.voiceName) $('system-voice').value = settings.voiceName;
+    if (piperVoices.length) renderVoices();
+  }
 });
 
 async function init() {
   $('logo').src = browser.runtime.getURL('icon-128.png');
+  $('repoLink').prepend(TTSFlow.icon('github', { size: 16 }));
+  $('issueLink').prepend(TTSFlow.icon('bug', { size: 16 }));
+  $('rateLink').prepend(TTSFlow.icon('star', { size: 16 }));
+  $('version').textContent = `TTSFlow v${browser.runtime.getManifest().version}`;
 
   const stored = await browser.storage.local.get(Object.keys(DEFAULTS));
   for (const [key, value] of Object.entries(stored)) {

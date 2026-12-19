@@ -135,6 +135,32 @@
     .status { margin-top: 14px; font-size: 12.5px; color: #6fbf73; min-height: 18px; }
     .status.error { color: #e58b83; }
     .muted { color: #8a8a8a; font-size: 12.5px; }
+    .speaker { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #9a9a9a; margin-top: 6px; }
+    .speaker input {
+      width: 72px;
+      background: #171717;
+      color: #eee;
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-family: inherit;
+      font-size: 12.5px;
+    }
+    footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 18px;
+      margin-top: 26px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      font-size: 12.5px;
+      color: #8a8a8a;
+    }
+    footer a { display: inline-flex; align-items: center; gap: 6px; color: #b8b8b8; text-decoration: none; }
+    footer a:hover { color: #fff; text-decoration: underline; }
+    footer a:focus-visible { outline: 2px solid #4CAF50; outline-offset: 2px; border-radius: 3px; }
+    footer .spacer { flex: 1; }
   </style>
 </head>
 <body>
@@ -193,6 +219,13 @@
         </div>
         <input type="checkbox" id="autoScroll">
       </div>
+      <div class="field">
+        <div class="label">
+          <strong>Keep the screen on while reading</strong>
+          <span>Stops a phone locking mid-chapter, which pauses the voice. Uses more battery.</span>
+        </div>
+        <input type="checkbox" id="keepAwake">
+      </div>
     </section>
 
     <section>
@@ -249,8 +282,16 @@
     </section>
 
     <div class="status" id="status"></div>
+    <footer>
+      <a id="repoLink" href="https://github.com/FardousNayeem/TTSFlow" target="_blank" rel="noopener">GitHub</a>
+      <a id="issueLink" href="https://github.com/FardousNayeem/TTSFlow/issues/new/choose" target="_blank" rel="noopener">Report a bug or request a feature</a>
+      <a id="rateLink" href="https://addons.mozilla.org/firefox/addon/ttsflow/reviews/" target="_blank" rel="noopener">Rate on Firefox Add-ons</a>
+      <span class="spacer"></span>
+      <span id="version"></span>
+    </footer>
   </div>
   <script src="content/icons.js"></script>
+  <script src="content/engines.js"></script>
   <script src="options.js"></script>
 </body>
 </html>
