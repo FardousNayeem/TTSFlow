@@ -347,6 +347,45 @@
     return out;
   }
 
+  /* ===================================================================
+     User-facing errors. Raw messages from ONNX Runtime, fetch or the
+     extension messaging layer mean nothing to a reader ("failed to call
+     OrtRun(). ERROR_CODE: 2 ..."), so they are translated to what
+     happened and what to do. The original goes to the console for bug
+     reports.
+     =================================================================== */
+
+  const ERROR_RULES = [
+    [/indices element out of data bounds|OrtRun|Gather node|phoneme/i,
+      'This voice could not pronounce part of that sentence.'],
+    [/QuotaExceeded|quota|no space|storage is full/i,
+      'There is not enough storage space on this device for that voice.'],
+    [/NetworkError|Failed to fetch|network|load failed|timed? ?out|ECONN|offline/i,
+      'Could not reach the voice download server. Check your connection and try again.'],
+    [/\b40[34]\b|not found/i,
+      'That voice is not available for download right now.'],
+    [/extension is reloading|Receiving end does not exist|Could not establish connection|context invalidated|dead object/i,
+      'TTSFlow was updated or restarted. Reload this page and try again.'],
+    [/Piper runtime|Piper worker|npm run vendor|shut down|WebAssembly|wasm/i,
+      'The neural voice engine could not start. Restart Firefox and try again.'],
+    [/not-allowed|NotAllowedError|autoplay/i,
+      'Firefox blocked audio on this page. Click the page, then press play.'],
+    [/audio playback failed|MEDIA_ERR|NotSupportedError|decode/i,
+      'The audio could not be played.'],
+    [/No text to predict/i,
+      'There was nothing to read in that sentence.']
+  ];
+
+  function friendlyError(raw) {
+    const text = String((raw && raw.message) || raw || '').trim();
+    if (text) console.warn('TTSFlow:', text);
+    for (const [pattern, message] of ERROR_RULES) {
+      if (pattern.test(text)) return message;
+    }
+    return 'Something went wrong. If it keeps happening, report it from the TTSFlow popup.';
+  }
+
+  NS.friendlyError = friendlyError;
   NS.primaryLanguage = primaryLanguage;
   NS.preferredLanguages = preferredLanguages;
 

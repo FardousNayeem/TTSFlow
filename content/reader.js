@@ -918,7 +918,7 @@
       if (settings.engine === 'piper' && candidate === piperEngine) {
         if (!neuralFailureNoted) {
           neuralFailureNoted = true;
-          toast(`TTSFlow: the neural voice could not read a sentence (${(info && info.error) || 'unknown error'}). Reading it with a system voice.`);
+          toast(`TTSFlow: ${NS.friendlyError(info && info.error)} Reading that sentence with a system voice.`);
         }
         speakWithSystemVoice();
         return;
@@ -1017,7 +1017,7 @@
       pitch: settings.pitch
     });
     if (reply && reply.error) {
-      toast(`TTSFlow: could not preview that voice (${reply.error}).`);
+      toast(`TTSFlow: could not preview that voice. ${NS.friendlyError(reply.error)}`);
       done();
     }
   }
@@ -1104,7 +1104,7 @@
     }
 
     if (!(await claimReader())) {
-      toast('TTSFlow: could not start (extension is reloading).');
+      toast('TTSFlow was updated or restarted. Reload this page and try again.');
       return;
     }
     nativeEngine = new NativeEngine();

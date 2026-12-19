@@ -219,7 +219,7 @@ async function previewNeural(voice) {
   if (reply.error) {
     previewing = null;
     refreshPreviewButtons();
-    status(`Could not preview ${voice.name}: ${reply.error}`, true);
+    status(`Could not preview ${voice.name}. ${TTSFlow.friendlyError(reply.error)}`, true);
     return;
   }
   status(`Playing ${voice.name}.`);
@@ -249,9 +249,9 @@ async function loadPiperCatalogue() {
     list.textContent = '';
     list.appendChild(Object.assign(document.createElement('p'), {
       className: 'muted',
-      textContent:
-        reply.error ||
-        'The Piper runtime is not built. Run `npm install && npm run vendor` in the extension folder, then reload the add-on.'
+      // Developers loading an unbuilt checkout see the console warning
+      // with the real cause; readers get what to do.
+      textContent: `Neural voices are unavailable. ${TTSFlow.friendlyError(reply.error || 'Piper runtime is not built (npm run vendor)')}`
     }));
     return;
   }
@@ -421,7 +421,7 @@ async function downloadVoice(voice) {
 
   const ok = !reply.error;
   if (!ok) {
-    status(`Could not download ${voice.name}: ${reply.error}`, true);
+    status(`Could not download ${voice.name}. ${TTSFlow.friendlyError(reply.error)}`, true);
   } else {
     voice.installed = true;
     status(`${voice.name} is ready to use.`);
@@ -509,7 +509,7 @@ async function removeVoice(voice) {
   }
   const reply = await bg('TTSFLOW_PIPER_REMOVE', { voiceId: voice.id });
   if (reply.error) {
-    status(`Could not delete ${voice.name}: ${reply.error}`, true);
+    status(`Could not delete ${voice.name}. ${TTSFlow.friendlyError(reply.error)}`, true);
     return;
   }
   voice.installed = false;
@@ -536,7 +536,7 @@ async function refreshCacheSummary() {
 async function clearCache() {
   const reply = await bg('TTSFLOW_CLEAR_CACHE');
   if (reply.error) {
-    status(`Could not clear the cache: ${reply.error}`, true);
+    status(`Could not clear the cache. ${TTSFlow.friendlyError(reply.error)}`, true);
     return;
   }
   status(
@@ -649,7 +649,7 @@ async function init() {
 
     const reply = await bg('TTSFLOW_PIPER_FLUSH');
     if (reply.error) {
-      status(`Could not delete voices: ${reply.error}`, true);
+      status(`Could not delete the voices. ${TTSFlow.friendlyError(reply.error)}`, true);
       return;
     }
     piperVoices.forEach((v) => (v.installed = false));

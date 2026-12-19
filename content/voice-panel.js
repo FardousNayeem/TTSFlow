@@ -145,7 +145,7 @@
         this.piperVoices = reply.voices;
         this.piperError = '';
       } else {
-        this.piperError = (reply && reply.error) || 'Piper runtime unavailable';
+        this.piperError = `Neural voices are unavailable. ${NS.friendlyError((reply && reply.error) || 'Piper runtime unavailable')}`;
       }
       if (this.open) this.render();
     }
@@ -177,7 +177,7 @@
         if (voice) voice.installed = true;
         this.onNotice(`Downloaded ${voice ? voice.name : voiceId}.`);
       } else {
-        this.onNotice(`Download failed: ${(reply && reply.error) || 'unknown error'}`);
+        this.onNotice(`Download failed. ${NS.friendlyError(reply && reply.error)}`);
       }
       if (this.open) this.render();
       this.renderButton();
@@ -199,7 +199,7 @@
         }
         this.onNotice(`Deleted ${label}.`);
       } else {
-        this.onNotice(`Could not delete: ${(reply && reply.error) || 'unknown error'}`);
+        this.onNotice(`Could not delete the voice. ${NS.friendlyError(reply && reply.error)}`);
       }
       if (this.open) this.render();
     }
