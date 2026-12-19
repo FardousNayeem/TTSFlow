@@ -3,38 +3,21 @@
 <head>
   <meta charset="utf-8">
   <style>
-    /* Same palette as the in-page reader (styles.css): one emerald accent,
-       light and dark from the system theme. */
+    /* One dark theme, one accent (#4CAF50). */
     :root {
-      color-scheme: light dark;
-      --bg: #fafaf9;
-      --surface-hover: rgba(24, 24, 27, 0.06);
-      --line: rgba(24, 24, 27, 0.1);
-      --text: #27272a;
-      --text-dim: #71717a;
-      --accent: #059669;
-      --accent-hover: #047857;
-      --accent-ink: #ffffff;
-      --accent-soft: rgba(5, 150, 105, 0.12);
-      --danger: #b91c1c;
-      --danger-soft: rgba(185, 28, 28, 0.08);
-      --radius: 8px;
-    }
-
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #1c1c1f;
-        --surface-hover: rgba(255, 255, 255, 0.07);
-        --line: rgba(255, 255, 255, 0.09);
-        --text: #e4e4e7;
-        --text-dim: #a1a1aa;
-        --accent: #34d399;
-        --accent-hover: #6ee7b7;
-        --accent-ink: #052e1f;
-        --accent-soft: rgba(52, 211, 153, 0.14);
-        --danger: #f87171;
-        --danger-soft: rgba(248, 113, 113, 0.1);
-      }
+      color-scheme: dark;
+      --bg: #1c1c1c;
+      --surface-hover: #303030;
+      --line: rgba(255, 255, 255, 0.09);
+      --text: #ececec;
+      --text-dim: #979797;
+      --accent: #4CAF50;
+      --accent-hover: #45a049;
+      --accent-ink: #0f2010;          /* dark-on-green keeps AA contrast */
+      --accent-soft: rgba(76, 175, 80, 0.12);
+      --danger: #e58b83;
+      --danger-soft: rgba(229, 139, 131, 0.1);
+      --radius: 6px;
     }
 
     * { box-sizing: border-box; }
