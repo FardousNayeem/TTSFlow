@@ -925,6 +925,62 @@
   }
 
   /* ---------------------------------------------------------------------
+     Voice previews from the dock's picker. Reading pauses first: two
+     voices at once is no way to judge either.
+     --------------------------------------------------------------------- */
+
+  const PREVIEW_SAMPLE =
+    'The lantern swung once, then went out. Somewhere below, a door closed and the stairs began to creak.';
+  let previewKey = null;
+
+  function stopVoicePreview() {
+    if (!previewKey) return;
+    const wasSystem = previewKey.startsWith('system:');
+    previewKey = null;
+    if (wasSystem) window.speechSynthesis.cancel();
+    else bg('TTSFLOW_PIPER_PREVIEW_STOP');
+    if (voicePanel) voicePanel.setPreviewing(null);
+  }
+
+  async function previewVoice(target) {
+    stopVoicePreview();
+    if (!target) return;
+    if (isPlaying) await togglePlayPause();
+
+    previewKey = target.key;
+    if (voicePanel) voicePanel.setPreviewing(previewKey);
+    const key = previewKey;
+    const done = () => {
+      if (previewKey !== key) return;
+      previewKey = null;
+      if (voicePanel) voicePanel.setPreviewing(null);
+    };
+
+    if (target.engine === 'native') {
+      const utterance = new SpeechSynthesisUtterance(PREVIEW_SAMPLE);
+      const voice = window.speechSynthesis.getVoices().find((v) => v.name === target.voiceName);
+      if (voice) utterance.voice = voice;
+      utterance.rate = settings.speed;
+      utterance.pitch = Math.min(2, Math.max(0, settings.pitch));
+      utterance.onend = done;
+      utterance.onerror = done;
+      window.speechSynthesis.speak(utterance);
+      return;
+    }
+
+    const reply = await bg('TTSFLOW_PIPER_PREVIEW', {
+      voiceId: target.voiceId,
+      speaker: target.speaker || 0,
+      rate: settings.speed,
+      pitch: settings.pitch
+    });
+    if (reply && reply.error) {
+      toast(`TTSFlow: could not preview that voice (${reply.error}).`);
+      done();
+    }
+  }
+
+  /* ---------------------------------------------------------------------
      Session port — keeps the background alive while reading, and tells it
      to tear playback down when this tab goes away.
      --------------------------------------------------------------------- */
@@ -1175,6 +1231,7 @@
         closeSpeedPanel();
         placePopover(panel);
       },
+      onPreview: previewVoice,
       onNotice: toast
     });
     voicePanel.mount(voiceSlot);
@@ -1778,6 +1835,7 @@
   function closeTTSFlow() {
     // Closing used to drop the place unless you had paused first.
     if (dock) savePosition();
+    stopVoicePreview();
     isPlaying = false;
     releaseWakeLock();
     if (nativeEngine) nativeEngine.destroy();

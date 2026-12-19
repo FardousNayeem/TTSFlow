@@ -50,6 +50,9 @@ globalThis.TTSFlowPiper = (() => {
   let previewUrl = null;
   // Stop pressed while a preview was still synthesising must win.
   let previewToken = 0;
+  // The reader tab that asked for a preview from its voice picker, so the
+  // "ended" notice reaches it even when it is not the reading tab.
+  let previewTabId = null;
 
   const PREVIEW_TEXT =
     'The lantern swung once, then went out. ' +
@@ -341,7 +344,7 @@ globalThis.TTSFlowPiper = (() => {
     preview = new Audio();
     preview.preservesPitch = true;
     preview.mozPreservesPitch = true;
-    preview.onended = () => broadcast({ action: 'TTSFLOW_PIPER_PREVIEW_ENDED' });
+    preview.onended = () => broadcast({ action: 'TTSFLOW_PIPER_PREVIEW_ENDED' }, previewTabId);
     return preview;
   }
 
@@ -355,8 +358,9 @@ globalThis.TTSFlowPiper = (() => {
     return { ok: true };
   }
 
-  async function previewVoice({ voiceId, speaker, rate, pitch, text }) {
+  async function previewVoice({ voiceId, speaker, rate, pitch, text, tabId }) {
     stopPreview();
+    previewTabId = tabId == null ? null : tabId;
     const token = previewToken;
     const wav = await synthesize(voiceId, text || PREVIEW_TEXT, speaker);
     if (token !== previewToken) return { ok: true, superseded: true };

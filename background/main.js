@@ -118,6 +118,7 @@ async function route(request, sender) {
 
     case 'TTSFLOW_PIPER_PREVIEW':
       return Piper.previewVoice({
+        tabId,
         voiceId: request.voiceId,
         speaker: request.speaker,
         rate: request.rate,

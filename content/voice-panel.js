@@ -18,8 +18,11 @@
   const mb = (bytes) => (bytes >= 1048576 ? `${Math.round(bytes / 1048576)} MB` : `${Math.round(bytes / 1024)} KB`);
 
   class VoicePanel {
-    constructor({ onSelect, onNotice, onOpen, compact = false }) {
+    constructor({ onSelect, onNotice, onOpen, onPreview, compact = false }) {
       this.onSelect = onSelect;
+      // Optional. Given, rows get a play button that auditions the voice.
+      this.onPreview = onPreview || null;
+      this.previewing = null; // 'system:<name>' or 'piper:<id>'
       this.onNotice = onNotice || (() => {});
       this.onOpen = onOpen || (() => {});
       // Compact renders the trigger as an icon, for the reader's side dock.
@@ -388,6 +391,13 @@
           this.selection.engine === 'native' && this.selection.voiceName === voice.name
         );
         row.body.addEventListener('click', () => this.pickSystem(voice));
+        if (this.onPreview) {
+          const wrap = document.createElement('div');
+          wrap.className = 'ttsflow-voice-action';
+          wrap.appendChild(this.previewButton(`system:${voice.name}`, voice.name,
+            { engine: 'native', voiceName: voice.name }));
+          row.el.appendChild(wrap);
+        }
         this.list.appendChild(row.el);
       }
     }
@@ -537,6 +547,14 @@
       button.type = 'button';
       button.className = 'ttsflow-voice-icon';
 
+      if (voice.installed && this.onPreview) {
+        const speaker = this.selection.engine === 'piper' && this.selection.voiceId === voice.id
+          ? this.selection.speaker || 0
+          : 0;
+        wrap.appendChild(this.previewButton(`piper:${voice.id}`, voice.name,
+          { engine: 'piper', voiceId: voice.id, speaker }));
+      }
+
       if (voice.installed) {
         button.classList.add('danger');
         button.title = `Delete ${voice.name} (${mb(voice.bytes)})`;
@@ -558,6 +576,28 @@
 
       wrap.appendChild(button);
       return wrap;
+    }
+
+    previewButton(key, name, target) {
+      const playing = this.previewing === key;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ttsflow-voice-icon';
+      button.title = playing ? 'Stop preview' : `Preview ${name}`;
+      button.setAttribute('aria-label', button.title);
+      button.appendChild(NS.icon(playing ? 'stop' : 'play', { size: 15 }));
+      button.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.onPreview(playing ? null : { key, ...target });
+      });
+      return button;
+    }
+
+    // The reader reports which preview is playing, or null once it ends.
+    setPreviewing(key) {
+      if (this.previewing === key) return;
+      this.previewing = key;
+      if (this.open) this.renderList();
     }
 
     // Repaint one row in place so a download progress tick does not rebuild
