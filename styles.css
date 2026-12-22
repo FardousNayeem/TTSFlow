@@ -291,10 +291,16 @@
   position: relative;
 }
 
+/* The voice button is only as big as its icon, so the ring is sized on
+   its own and centred, to sit around the icon rather than over it. */
 #ttsflow-dock #ttsflow-voice-button.is-downloading::after {
   content: '';
   position: absolute;
-  inset: 1px;
+  top: 50%;
+  left: 50%;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
   border-radius: 50%;
   pointer-events: none;
   background: conic-gradient(var(--ttsflow-accent) calc(var(--ttsflow-dl, 0) * 1%), var(--ttsflow-border) 0);
