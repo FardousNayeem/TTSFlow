@@ -292,6 +292,31 @@
        Rendering
        ---------------------------------------------------------------- */
 
+    // A progress ring around the voice icon, drawn in SVG for clean edges.
+    // pathLength=100 makes the dash offset a plain percentage.
+    renderRing(pct) {
+      if (!this.ring || !this.ring.isConnected) {
+        const ns = 'http://www.w3.org/2000/svg';
+        this.ring = document.createElementNS(ns, 'svg');
+        this.ring.setAttribute('class', 'ttsflow-dl-ring');
+        this.ring.setAttribute('viewBox', '0 0 30 30');
+        this.ring.setAttribute('aria-hidden', 'true');
+        for (const part of ['track', 'fill']) {
+          const circle = document.createElementNS(ns, 'circle');
+          circle.setAttribute('class', part);
+          circle.setAttribute('cx', '15');
+          circle.setAttribute('cy', '15');
+          circle.setAttribute('r', '14');
+          circle.setAttribute('pathLength', '100');
+          if (part === 'fill') circle.setAttribute('stroke-dasharray', '100');
+          this.ring.appendChild(circle);
+        }
+        this.button.appendChild(this.ring);
+      }
+      // A sliver stays visible at 0%, so the ring reads as progress.
+      this.ring.lastChild.setAttribute('stroke-dashoffset', String(100 - Math.max(2, pct)));
+    }
+
     // The first neural voice downloading after install: a ring on the
     // voice button fills as it comes in.
     setFirstVoice(info) {
@@ -310,13 +335,19 @@
       if (download) {
         const pct = download.total ? Math.min(99, Math.round((download.loaded / download.total) * 100)) : 0;
         title += ` · Downloading ${download.name || 'neural voice'}… ${pct}%`;
-        this.button.style.setProperty('--ttsflow-dl', String(pct));
+        this.renderRing(pct);
+      } else if (this.ring) {
+        this.ring.remove();
+        this.ring = null;
       }
       this.button.classList.toggle('is-downloading', !!download);
       this.button.title = title;
       this.button.setAttribute('aria-label', title);
       if (this.compact) {
-        if (!this.button.firstChild) this.button.appendChild(NS.icon('voice', { size: 20 }));
+        // The download ring is an <svg> too, so look for the icon itself.
+        if (!this.button.querySelector('svg:not(.ttsflow-dl-ring)')) {
+          this.button.prepend(NS.icon('voice', { size: 20 }));
+        }
         this.button.classList.toggle('is-neural', engine === 'piper');
         return;
       }

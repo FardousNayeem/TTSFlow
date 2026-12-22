@@ -292,31 +292,42 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* First neural voice downloading: a ring fills around the voice button. */
+/* First neural voice downloading: an SVG ring around the voice icon
+   fills as it comes in (see VoicePanel.renderButton). SVG strokes are
+   antialiased; the conic-gradient ring this replaces had jagged edges. */
 #ttsflow-dock #ttsflow-voice-button.is-downloading {
   position: relative;
 }
 
-/* The voice button is only as big as its icon, so the ring is sized on
-   its own and centred, to sit around the icon rather than over it. */
-#ttsflow-dock #ttsflow-voice-button.is-downloading::after {
-  content: '';
+#ttsflow-dock .ttsflow-dl-ring {
   position: absolute;
   top: 50%;
   left: 50%;
   width: 30px;
   height: 30px;
   margin: -15px 0 0 -15px;
-  border-radius: 50%;
   pointer-events: none;
-  background: conic-gradient(var(--ttsflow-accent) calc(var(--ttsflow-dl, 0) * 1%), var(--ttsflow-border) 0);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
-  animation: ttsflow-pulse 1.6s ease-in-out infinite;
+  transform: rotate(-90deg);
+  overflow: visible;
+}
+
+#ttsflow-dock .ttsflow-dl-ring circle {
+  fill: none;
+  stroke-width: 2;
+}
+
+#ttsflow-dock .ttsflow-dl-ring .track {
+  stroke: var(--ttsflow-border);
+}
+
+#ttsflow-dock .ttsflow-dl-ring .fill {
+  stroke: var(--ttsflow-accent);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.6s var(--ttsflow-ease);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #ttsflow-dock #ttsflow-voice-button.is-downloading::after { animation: none; }
+  #ttsflow-dock .ttsflow-dl-ring .fill { transition: none; }
 }
 
 #ttsflow-dock #ttsflow-voice-button.is-neural {
