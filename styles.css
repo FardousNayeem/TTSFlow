@@ -548,6 +548,35 @@
   transition: background-color 0.15s var(--ttsflow-ease);
 }
 
+#ttsflow-dock .ttsflow-skeleton .ttsflow-voice-body {
+  gap: 7px;
+  padding: 11px 8px;
+}
+
+#ttsflow-dock .ttsflow-skeleton-bar {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--ttsflow-hover);
+  animation: ttsflow-pulse 1.2s ease-in-out infinite;
+}
+
+#ttsflow-dock .ttsflow-skeleton-bar + .ttsflow-skeleton-bar {
+  height: 8px;
+}
+
+@keyframes ttsflow-pulse {
+  50% { opacity: 0.4; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #ttsflow-dock .ttsflow-skeleton-bar { animation: none; }
+}
+
+#ttsflow-dock .ttsflow-skeleton:hover {
+  background: none;
+}
+
 #ttsflow-dock .ttsflow-voice-row:hover {
   background: var(--ttsflow-hover);
 }

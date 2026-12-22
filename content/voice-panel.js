@@ -141,6 +141,20 @@
       const fresh = this.piperLoadedAt && Date.now() - this.piperLoadedAt < 60000;
       if (this.piperVoices.length && fresh) return;
 
+      // Show the list kept from last time straight away; the request below
+      // then refreshes it quietly.
+      if (!this.piperVoices.length) {
+        try {
+          const { piperCatalogue } = await browser.storage.local.get('piperCatalogue');
+          if (Array.isArray(piperCatalogue) && piperCatalogue.length && !this.piperVoices.length) {
+            this.piperVoices = piperCatalogue;
+            if (this.open) this.render();
+          }
+        } catch (e) {
+          /* no cache yet */
+        }
+      }
+
       const quiet = this.piperVoices.length > 0;
       if (quiet) {
         this.piperRefreshing = true;
@@ -372,7 +386,9 @@
 
       if (isOpen('piper')) {
         if (this.piperLoading) {
-          this.list.appendChild(this.note('Loading voice list…'));
+          // Placeholder rows the size of real ones, so the list does not
+          // jump when the voices arrive.
+          for (let i = 0; i < 5; i++) this.list.appendChild(this.skeletonRow());
         } else if (this.piperError) {
           this.list.appendChild(this.note(this.piperError));
         } else if (!piper.length) {
@@ -463,6 +479,22 @@
         if (again) again.focus();
       });
       el.dataset.group = group;
+      return el;
+    }
+
+    skeletonRow() {
+      const el = document.createElement('div');
+      el.className = 'ttsflow-voice-row ttsflow-skeleton';
+      el.setAttribute('aria-hidden', 'true');
+      const body = document.createElement('div');
+      body.className = 'ttsflow-voice-body';
+      for (const width of ['55%', '35%']) {
+        const bar = document.createElement('span');
+        bar.className = 'ttsflow-skeleton-bar';
+        bar.style.width = width;
+        body.appendChild(bar);
+      }
+      el.appendChild(body);
       return el;
     }
 

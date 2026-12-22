@@ -234,17 +234,40 @@ async function loadPiperVoices() {
   showWelcome();
 }
 
+// Shows the list kept from last time at once (see background/main.js),
+// placeholder rows if there is none, then the fresh list.
 async function loadPiperCatalogue() {
   const list = $('voice-list');
-  list.textContent = '';
-  list.appendChild(Object.assign(document.createElement('p'), {
-    className: 'muted',
-    textContent: 'Loading voice catalogue…'
-  }));
+  const { piperCatalogue } = await browser.storage.local.get('piperCatalogue');
+  const cached = Array.isArray(piperCatalogue) && piperCatalogue.length;
+  if (cached) {
+    piperVoices = piperCatalogue;
+    renderVoices();
+  } else {
+    list.textContent = '';
+    for (let i = 0; i < 5; i++) {
+      const row = document.createElement('div');
+      row.className = 'voice skeleton';
+      row.setAttribute('aria-hidden', 'true');
+      const info = document.createElement('div');
+      info.className = 'info';
+      for (const width of ['55%', '35%']) {
+        const bar = document.createElement('span');
+        bar.className = 'sk';
+        bar.style.width = width;
+        info.appendChild(bar);
+      }
+      row.appendChild(info);
+      list.appendChild(row);
+    }
+  }
 
   const reply = await bg('TTSFLOW_PIPER_LIST');
   if (reply.voices) {
     piperVoices = reply.voices;
+  } else if (cached) {
+    // Keep showing the saved list; only downloads need the engine.
+    return;
   } else {
     list.textContent = '';
     list.appendChild(Object.assign(document.createElement('p'), {

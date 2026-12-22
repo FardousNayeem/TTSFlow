@@ -112,6 +112,12 @@
     }
     .voice:hover { background: var(--hover); }
     .voice .info { flex: 1; min-width: 0; }
+    .voice.skeleton { padding-top: 12px; padding-bottom: 12px; }
+    .voice.skeleton:hover { background: none; }
+    .voice .sk { display: block; height: 10px; border-radius: 5px; background: var(--hover); margin: 3px 0 8px; animation: pulse 1.2s ease-in-out infinite; }
+    .voice .sk + .sk { height: 8px; margin-bottom: 3px; }
+    @keyframes pulse { 50% { opacity: 0.4; } }
+    @media (prefers-reduced-motion: reduce) { .voice .sk { animation: none; } }
     .voice .info strong { display: block; font-weight: 500; font-size: 13px; color: var(--text-strong); }
     .voice .info span { font-size: 11.5px; color: var(--text-dim); }
     .bar { width: 90px; height: 5px; background: var(--line-strong); border-radius: 3px; overflow: hidden; }

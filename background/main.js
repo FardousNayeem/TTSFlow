@@ -77,6 +77,17 @@ const BROADCASTS = new Set([
   'TTSFLOW_PIPER_PREVIEW_ENDED'
 ]);
 
+// The first list of a session waits for the Piper worker to start and for
+// the catalogue to come from Hugging Face. The last good list is kept, so
+// the voice picker and settings can show it at once and refresh after.
+async function listAndCache() {
+  const reply = await Piper.list();
+  if (reply && Array.isArray(reply.voices) && reply.voices.length) {
+    browser.storage.local.set({ piperCatalogue: reply.voices }).catch(() => {});
+  }
+  return reply;
+}
+
 async function route(request, sender) {
   const tabId = sender.tab ? sender.tab.id : null;
   const { action } = request;
@@ -87,7 +98,10 @@ async function route(request, sender) {
 
   switch (action) {
     case 'TTSFLOW_PIPER_LIST':
-      return Piper.list();
+      return listAndCache();
+
+    case 'TTSFLOW_FIRST_VOICE':
+      return runFirstVoice();
 
     case 'TTSFLOW_PIPER_DOWNLOAD':
       return Piper.download(request.voiceId, tabId);
