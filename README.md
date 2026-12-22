@@ -18,7 +18,7 @@ Press **Start Playing**, put your headphones on, and let TTSFlow handle the rest
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/popup.webp" alt="TTSFlow toolbar popup" width="100%"><br>The toolbar popup: start playing, open settings or clear the cache</td>
+    <td width="50%"><img src="docs/screenshots/popup.webp" alt="TTSFlow toolbar popup" width="100%"><br>The toolbar popup: start or stop the reader, see progress and time left</td>
     <td width="50%"><img src="docs/screenshots/settings.webp" alt="TTSFlow settings page" width="100%"><br>Settings for speed, pitch, chapter behaviour and voices</td>
   </tr>
 </table>
@@ -31,20 +31,19 @@ TTSFlow turns long web-novel sessions into a continuous listening experience.
 
 It can:
 
-* **Start reading the current chapter**
+* **Start reading the current chapter**, from the chapter title
+* **Skip the site's toolbars, sidebars and info boxes**
 * **Automatically continue to the next chapter**
 * **Highlight the sentence currently being spoken**
 * **Click any sentence to jump there**
 * **Remember where you stopped**
-* **Adjust reading speed from 0.5× to 2.5×**
+* **Adjust reading speed from 0.5× to 2.5×** (starts at 1.25×)
 * **Adjust voice pitch, on system and neural voices alike**
-* **Preview any voice before you commit to it**
 * **Use your system's voices**
 * **Use offline neural Piper voices**, including multi-speaker models with hundreds of voices in one download
-* **Ready out of the box:** a natural neural voice (Alan, British English) downloads on install and takes over when ready
-* **Starts at the chapter title**, skipping site toolbars, sidebars and Wikipedia-style info boxes
-* **Add your own Piper-format voice** from a web address or a file
+* **Get a neural voice on install:** Alan (British English) downloads by itself
 * **Preview any voice** before you pick it, right in the reader
+* **Add your own Piper-format voice** from a web address or a file
 * **Pick voices in your own language first**, from the page's and your browser's languages
 * **Keep the screen on while reading**, so a phone doesn't lock and pause the voice (optional)
 * **Keep neural speech processing on your own machine**
@@ -70,6 +69,8 @@ After installing:
 
 That's it.
 
+On first install TTSFlow downloads one neural voice, Alan (about 60 MB). If you press **Start Playing** before it finishes, reading starts as soon as the voice is ready. Pick any other voice and it's used right away.
+
 > **Nothing starts playing automatically just because you opened a page.**
 > You always choose when reading begins.
 
@@ -77,21 +78,15 @@ That's it.
 
 ## 🎧 Two ways to listen
 
-### System voices
-
-Works immediately after installation.
-
-TTSFlow uses the voices exposed by your operating system and Firefox, so there is **nothing to download**.
-
-Perfect if you just want to install the extension and start listening.
-
 ### Offline neural voices
 
-Want something more natural?
+The default.
 
-TTSFlow can use **Piper neural TTS voices** that run locally on your computer.
+TTSFlow uses **Piper neural TTS voices** that run locally on your computer. Alan downloads on install; the rest of the catalogue is a click away.
 
 Each voice is downloaded separately, so you decide which voices you keep.
+
+Have a Piper voice from somewhere else? Add it in Settings from a web address or from the `.onnx` and `.onnx.json` files.
 
 Once downloaded:
 
@@ -101,6 +96,12 @@ No subscription.
 No internet connection required for synthesis.**
 
 The models run through WebAssembly on your CPU.
+
+### System voices
+
+The voices exposed by your operating system and Firefox. **Nothing to download.**
+
+Useful on slow devices, or for a language without a neural voice.
 
 ---
 
@@ -236,7 +237,7 @@ The Settings page will show the available neural voice catalogue.
 
 Each voice has its own:
 
-**Download → Use → Delete**
+**Preview → Download → Use → Delete**
 
 controls.
 
