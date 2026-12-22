@@ -661,7 +661,7 @@ function renderWelcome(autoVoice) {
     const name = autoVoice.name || 'a neural voice';
     const pct = autoVoice.total ? ` ${Math.min(99, Math.round((autoVoice.loaded / autoVoice.total) * 100))}%` : '';
     text.textContent = `Downloading ${name} (${mb(autoVoice.total || 0)})…${pct}. ` +
-      'TTSFlow switches to it by itself when it is ready; until then it reads with your system voice.';
+      'If you press Start Playing before it finishes, reading starts in this voice as soon as it is ready.';
     if (autoVoice.voiceId && !downloading.has(autoVoice.voiceId)) {
       downloading.set(autoVoice.voiceId, { loaded: autoVoice.loaded || 0, total: autoVoice.total || 0 });
       renderVoices();

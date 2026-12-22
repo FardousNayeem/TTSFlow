@@ -34,6 +34,9 @@
   let sessionPort = null;
 
   let handingOffToNextChapter = false;
+  // Set while play waits for the first neural voice to finish downloading
+  // after install: { name, loaded, total }. Nothing is spoken meanwhile.
+  let firstVoiceWait = null;
   let dismissGesturePrompt = null;
 
   const settings = {
@@ -127,7 +130,24 @@
     }
 
     if (autoplayChanged) renderAutoplay();
-    if ('autoVoice' in changes && voicePanel) voicePanel.setFirstVoice(changes.autoVoice.newValue);
+    if ('autoVoice' in changes) {
+      const info = changes.autoVoice.newValue;
+      if (voicePanel) voicePanel.setFirstVoice(info);
+      if (firstVoiceWait && info && info.state === 'failed') {
+        // Read with the system voice rather than wait forever.
+        firstVoiceWait = null;
+        toast(`TTSFlow: could not download ${info.name || 'the neural voice'}, so a system voice is reading. Try again from Settings.`);
+        if (isPlaying) playCurrentSentence();
+      } else if (firstVoiceWait && info) {
+        firstVoiceWait = { name: info.name, loaded: info.loaded || 0, total: info.total || 0 };
+        renderProgress();
+      } else if (firstVoiceWait && !info && !voiceChanged) {
+        // Finished without switching (the reader had picked a voice).
+        firstVoiceWait = null;
+        if (isPlaying) playCurrentSentence();
+      }
+    }
+    if (voiceChanged && firstVoiceWait) firstVoiceWait = null;
     if ('keepAwake' in changes) syncWakeLock();
 
     if (speedChanged) {
@@ -1266,6 +1286,9 @@
       }
     }
 
+    firstVoiceWait = settings.engine === 'piper' ? null : await shouldWaitForFirstVoice();
+    if (firstVoiceWait) toast(`TTSFlow: downloading ${firstVoiceWait.name || 'a neural voice'}. Reading starts when it is ready.`);
+
     isPlaying = true;
     setPlayPauseIcon();
     highlightCurrentSentence();
@@ -1396,6 +1419,8 @@
         settings.voiceId = selection.voiceId;
         settings.voiceSpeaker = selection.speaker || 0;
         saveSettings(['engine', 'voiceName', 'voiceId', 'voiceSpeaker']);
+        // A voice picked by hand is used now, not after the download.
+        firstVoiceWait = null;
         if (isPlaying) playCurrentSentence();
       },
       onOpen: (panel) => {
@@ -1431,6 +1456,19 @@
     if (!autoVoice) return;
     if (voicePanel) voicePanel.setFirstVoice(autoVoice);
     browser.runtime.sendMessage({ action: 'TTSFLOW_FIRST_VOICE' }).catch(() => {});
+  }
+
+  // First play after install: wait for the neural voice rather than start
+  // in a system voice and switch. A failed download, or a voice the reader
+  // picked, ends the wait (see the storage listener above).
+  async function shouldWaitForFirstVoice() {
+    try {
+      const { autoVoice } = await browser.storage.local.get('autoVoice');
+      if (!autoVoice || autoVoice.state === 'failed' || autoVoice.userPicked) return null;
+      return { name: autoVoice.name, loaded: autoVoice.loaded || 0, total: autoVoice.total || 0 };
+    } catch (e) {
+      return null;
+    }
   }
 
   function renderSpeed() {
@@ -1476,11 +1514,17 @@
       let state = percent;
       if (dock.classList.contains('is-loading')) state = 'Next';
       else if (!isPlaying) state = 'Paused';
+      else if (firstVoiceWait) {
+        const { loaded, total } = firstVoiceWait;
+        state = total ? `${Math.min(99, Math.round((loaded / total) * 100))}%↓` : '↓';
+      }
       text.textContent = state;
       text.classList.toggle('is-state', state !== percent);
       const left = minutesLeft();
       const leftText = left == null ? '' : left < 1 ? ', under a minute left' : `, about ${left} min left`;
-      text.title = `Sentence ${currentIndex + 1} of ${sentences.length} (${percent}${leftText})`;
+      text.title = firstVoiceWait
+        ? `Downloading ${firstVoiceWait.name || 'the neural voice'}. Reading starts when it is ready.`
+        : `Sentence ${currentIndex + 1} of ${sentences.length} (${percent}${leftText})`;
     }
   }
 
@@ -1741,7 +1785,10 @@
     if (!isPlaying) {
       // A sentence on its system-voice fallback is the native engine's,
       // and pausing only the neural engine left it talking.
-      if (systemFallback) nativeEngine.stop();
+      // Nothing is speaking while waiting for the first neural voice, and
+      // a pause there would leave an engine "paused" with nothing to resume.
+      if (firstVoiceWait) { /* nothing to pause */ }
+      else if (systemFallback) nativeEngine.stop();
       else activeEngine().pause();
       sentenceStartedAt = 0;
       savePosition();
@@ -1758,7 +1805,7 @@
     // lock, so take it again before making any sound.
     const target = activeEngine();
     if (systemFallback || !target.paused) await claimReader();
-    if (!systemFallback && target.paused) target.resume();
+    if (!systemFallback && target.paused && !firstVoiceWait) target.resume();
     else playCurrentSentence();
   }
 
@@ -1772,6 +1819,13 @@
     refreshIfStale();
     const text = sentences[currentIndex];
     if (!text) return;
+
+    if (firstVoiceWait) {
+      highlightCurrentSentence();
+      renderProgress();
+      syncWakeLock();
+      return;
+    }
 
     if (dismissGesturePrompt) dismissGesturePrompt();
     systemFallback = false;
