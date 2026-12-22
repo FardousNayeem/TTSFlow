@@ -40,8 +40,8 @@ It can:
 * **Adjust reading speed from 0.5× to 2.5×** (starts at 1.25×)
 * **Adjust voice pitch, on system and neural voices alike**
 * **Use your system's voices**
-* **Use offline neural Piper voices**, including multi-speaker models with hundreds of voices in one download
-* **Get a neural voice on install:** Alan (British English) downloads by itself
+* **Use offline neural Piper voices**, including multi-speaker models, Alan is default.
+
 * **Preview any voice** before you pick it, right in the reader
 * **Add your own Piper-format voice** from a web address or a file
 * **Pick voices in your own language first**, from the page's and your browser's languages
