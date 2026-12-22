@@ -56,21 +56,20 @@ function render(state) {
   if (card.hidden) return;
 
   card.classList.toggle('is-playing', !!state.playing);
-  const glyph = document.getElementById('stateGlyph');
-  const oldIcon = glyph.querySelector('svg');
-  if (oldIcon) oldIcon.remove();
-  if (!state.playing) glyph.appendChild(TTSFlow.icon('pause', { size: 11 }));
+
+  // Like a music player: the button shows what pressing it does.
+  const toggle = document.getElementById('toggleBtn');
+  toggle.textContent = '';
+  toggle.appendChild(TTSFlow.icon(state.playing ? 'pause' : 'play', { size: 16 }));
+  toggle.title = state.playing ? 'Pause' : 'Play';
+  toggle.setAttribute('aria-label', toggle.title);
 
   const pct = Math.round((state.progress || 0) * 100);
   document.getElementById('stateTitle').textContent = state.playing ? 'Playing' : 'Paused';
   document.getElementById('statePct').textContent = state.total ? `${pct}%` : '';
   document.getElementById('stateBar').style.width = `${pct}%`;
-
-  // "Alan, 10 min left". Neural voice ids are lowercase ("alan").
-  const parts = [];
-  if (state.voice) parts.push(state.voice.charAt(0).toUpperCase() + state.voice.slice(1).replace(/_/g, ' '));
-  if (state.minutesLeft != null) parts.push(minutesLabel(state.minutesLeft));
-  document.getElementById('stateMeta').textContent = parts.join(', ');
+  const left = state.minutesLeft != null ? `, ${minutesLabel(state.minutesLeft)}` : '';
+  document.getElementById('stateBar').parentElement.title = `${pct}% read${left}`;
 }
 
 function minutesLabel(minutes) {
@@ -121,6 +120,12 @@ startBtn.addEventListener('click', async () => {
   }
 
   await send(activeTab.id, { action: 'START_TTSFLOW' });
+  window.close();
+});
+
+document.getElementById('toggleBtn').addEventListener('click', async () => {
+  if (!activeTab || !activeTab.id) return;
+  await send(activeTab.id, { action: 'TTSFLOW_TOGGLE' });
   window.close();
 });
 

@@ -2197,6 +2197,12 @@
       case 'TTSFLOW_PING':
         return Promise.resolve({ ok: true, running: !!dock, state: readerState() });
 
+      // The popup's play/pause button.
+      case 'TTSFLOW_TOGGLE':
+        if (!dock) return Promise.resolve({ ok: false });
+        togglePlayPause();
+        return Promise.resolve({ ok: true });
+
       case 'TTSFLOW_PIPER_PROGRESS':
         if (voicePanel) voicePanel.handleProgress(request.voiceId, request.loaded, request.total);
         return false;
