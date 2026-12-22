@@ -1358,7 +1358,25 @@
     dock.style.setProperty('--ttsflow-dock-y', `${((y / vh) * 100).toFixed(2)}%`);
   }
 
+  // The dock's numbers use a bundled subset of Manrope (fonts/, OFL).
+  // Loaded from bytes rather than an @font-face URL, so a page's
+  // font-src policy cannot block it; if it fails, the UI font stays.
+  let numeralFontLoaded = false;
+  async function loadNumeralFont() {
+    if (numeralFontLoaded || typeof FontFace !== 'function') return;
+    numeralFontLoaded = true;
+    try {
+      const response = await fetch(browser.runtime.getURL('fonts/manrope-numerals.woff2'));
+      const face = new FontFace('TTSFlow Numerals', await response.arrayBuffer(), { weight: '200 800' });
+      await face.load();
+      document.fonts.add(face);
+    } catch (e) {
+      /* the system font is fine */
+    }
+  }
+
   async function buildDock(systemVoices) {
+    loadNumeralFont();
     dock = el('div', { id: 'ttsflow-dock' });
     dock.setAttribute('role', 'toolbar');
     dock.setAttribute('aria-label', 'TTSFlow reader');

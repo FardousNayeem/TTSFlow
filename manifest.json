@@ -48,7 +48,8 @@
     {
       "resources": [
         "icon-128.png",
-        "icon-48.png"
+        "icon-48.png",
+        "fonts/manrope-numerals.woff2"
       ],
       "matches": [
         "<all_urls>"

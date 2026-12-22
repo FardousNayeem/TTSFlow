@@ -26,6 +26,10 @@
   --ttsflow-edge: inset 0 1px 0 rgba(255, 255, 255, 0.6);
   --ttsflow-shadow: 0 12px 32px -14px rgba(39, 39, 42, 0.35), 0 2px 6px -2px rgba(39, 39, 42, 0.12);
   --ttsflow-font: system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, Cantarell, sans-serif;
+  /* Numbers (progress, speed): Manrope's digits, bundled as a 4 KB subset
+     and loaded by the reader (see loadNumeralFont). Anything it lacks
+     falls back to the UI font. */
+  --ttsflow-num-font: 'TTSFlow Numerals', system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, Cantarell, sans-serif;
   --ttsflow-ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -263,6 +267,7 @@
   background: var(--ttsflow-hover);
   font-size: 10.5px;
   font-weight: 650;
+  font-family: var(--ttsflow-num-font);
   font-variant-numeric: tabular-nums;
   color: var(--ttsflow-text);
   cursor: default;
@@ -283,6 +288,7 @@
 #ttsflow-dock #ttsflow-speed-val {
   font-size: 11.5px;
   font-weight: 650;
+  font-family: var(--ttsflow-num-font);
   font-variant-numeric: tabular-nums;
 }
 
@@ -399,6 +405,7 @@
 #ttsflow-dock #ttsflow-speed-readout {
   font-size: 13px;
   font-weight: 650;
+  font-family: var(--ttsflow-num-font);
   font-variant-numeric: tabular-nums;
   color: var(--ttsflow-accent);
 }
@@ -427,6 +434,7 @@
   border: 1px solid var(--ttsflow-border);
   font-size: 11.5px;
   font-weight: 600;
+  font-family: var(--ttsflow-num-font);
   font-variant-numeric: tabular-nums;
   text-align: center;
   color: var(--ttsflow-muted);
@@ -549,6 +557,7 @@
 #ttsflow-dock .ttsflow-speaker output {
   min-width: 64px;
   text-align: center;
+  font-family: var(--ttsflow-num-font);
   font-variant-numeric: tabular-nums;
   color: var(--ttsflow-text);
 }
@@ -696,6 +705,7 @@
 #ttsflow-dock .ttsflow-voice-pct {
   min-width: 30px;
   font-size: 11px;
+  font-family: var(--ttsflow-num-font);
   font-variant-numeric: tabular-nums;
   color: var(--ttsflow-muted);
 }

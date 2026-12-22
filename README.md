@@ -320,3 +320,5 @@ Found a site where TTSFlow reads something wrong, or have an idea?
 ## License
 
 Icon path data comes from [Tabler Icons](https://tabler.io/icons) and is licensed under MIT.
+
+The reader's numbers use a subset of [Manrope](https://github.com/googlefonts/manrope), licensed under the SIL Open Font License 1.1 (`fonts/OFL.txt`).
