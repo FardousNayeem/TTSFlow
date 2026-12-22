@@ -41,6 +41,8 @@ It can:
 * **Preview any voice before you commit to it**
 * **Use your system's voices**
 * **Use offline neural Piper voices**, including multi-speaker models with hundreds of voices in one download
+* **Ready out of the box:** a natural neural voice (Alan, British English) downloads on install and takes over when ready
+* **Starts at the chapter title**, skipping site toolbars, sidebars and Wikipedia-style info boxes
 * **Add your own Piper-format voice** from a web address or a file
 * **Preview any voice** before you pick it, right in the reader
 * **Pick voices in your own language first**, from the page's and your browser's languages

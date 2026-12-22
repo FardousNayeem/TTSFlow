@@ -204,14 +204,11 @@
 
     <section id="welcome" hidden aria-labelledby="welcome-title">
       <h2 id="welcome-title">Welcome to TTSFlow</h2>
-      <p>
-        Open a chapter, press the TTSFlow button, then <strong>Start Playing</strong>. For a
-        voice that sounds far more natural, download a neural voice. It runs offline on
-        your device.
-      </p>
+      <p id="welcome-status" role="status"></p>
       <div class="row">
-        <button class="primary" id="welcome-get"></button>
-        <button id="welcome-dismiss">Not now</button>
+        <button class="primary" id="welcome-retry" hidden>Try again</button>
+        <button id="welcome-other">Choose another voice</button>
+        <button id="welcome-dismiss">Got it</button>
       </div>
     </section>
 

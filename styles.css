@@ -279,6 +279,27 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* First neural voice downloading: a ring fills around the voice button. */
+#ttsflow-dock #ttsflow-voice-button.is-downloading {
+  position: relative;
+}
+
+#ttsflow-dock #ttsflow-voice-button.is-downloading::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: conic-gradient(var(--ttsflow-accent) calc(var(--ttsflow-dl, 0) * 1%), var(--ttsflow-border) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+  animation: ttsflow-pulse 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #ttsflow-dock #ttsflow-voice-button.is-downloading::after { animation: none; }
+}
+
 #ttsflow-dock #ttsflow-voice-button.is-neural {
   color: var(--ttsflow-accent);
 }

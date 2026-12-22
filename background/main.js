@@ -7,19 +7,163 @@ const Piper = globalThis.TTSFlowPiper;
 
 // A restart must never resume reading on its own.
 browser.runtime.onStartup.addListener(Arbiter.clearState);
-browser.runtime.onInstalled.addListener((details) => {
+browser.runtime.onInstalled.addListener(async (details) => {
   Arbiter.clearState();
-  // First install only: open Settings, where a card suggests a neural
-  // voice in the reader's language. Updates stay quiet.
-  if (details && details.reason === 'install' && !details.temporary) {
-    browser.storage.local.set({ welcomePending: true }).then(
-      () => browser.runtime.openOptionsPage(),
-      () => {}
-    );
+  if (!details || details.reason !== 'install') return;
+
+  // First install only; updates keep whatever the reader has set. Reading
+  // starts at 1.25× and a neural voice starts downloading straight away
+  // (see "First voice" below). Settings opens to show the download.
+  try {
+    await browser.storage.local.set({
+      speed: 1.25,
+      welcomePending: true,
+      autoVoice: { state: 'pending' }
+    });
+  } catch (e) {
+    return;
   }
+  runFirstVoice().catch(() => {});
+  if (!details.temporary) browser.runtime.openOptionsPage().catch(() => {});
 });
 
 browser.tabs.onRemoved.addListener((tabId) => Arbiter.releaseTab(tabId));
+
+/* ---------------------------------------------------------------------
+   First voice
+
+   A new install downloads one neural voice — Alan (British English) for
+   English, a known-good voice for other languages — and switches to it
+   when it is ready, unless the reader has picked a voice in the meantime.
+   Until then reading uses the system voice.
+
+   Progress lives in storage under "autoVoice", so the settings page and
+   the reader's voice button can show it. Settings and the reader ask for
+   the download when they open (TTSFLOW_FIRST_VOICE); their waiting
+   request also keeps this background page alive through a long download.
+   A download cut short (browser closed) resumes the next time either asks.
+   --------------------------------------------------------------------- */
+
+const FIRST_VOICES = {
+  en: ['en_GB-alan-medium', 'en_GB-alba-medium', 'en_US-amy-medium'],
+  es: ['es_ES-davefx-medium'],
+  vi: ['vi_VN-vais1000-medium'],
+  sv: ['sv_SE-nst-medium']
+};
+const QUALITY_ORDER = ['medium', 'low', 'high', 'x_low'];
+
+function browserLanguages() {
+  const langs = [...(navigator.languages || []), navigator.language, 'en']
+    .filter(Boolean)
+    .map((tag) => tag.toLowerCase().split(/[-_]/)[0]);
+  return [...new Set(langs)];
+}
+
+function pickFirstVoice(voices) {
+  const catalogue = voices.filter((v) => !v.custom);
+  for (const lang of browserLanguages()) {
+    const inLang = catalogue.filter((v) => (v.languageCode || '').toLowerCase().split(/[-_]/)[0] === lang);
+    if (!inLang.length) continue;
+    for (const id of FIRST_VOICES[lang] || []) {
+      const hit = inLang.find((v) => v.id === id);
+      if (hit) return hit;
+    }
+    const single = inLang.filter((v) => (v.speakers || 1) === 1);
+    const pool = single.length ? single : inLang;
+    pool.sort((a, b) => QUALITY_ORDER.indexOf(a.quality) - QUALITY_ORDER.indexOf(b.quality));
+    return pool[0];
+  }
+  return null;
+}
+
+let firstVoiceRun = null;
+
+function runFirstVoice() {
+  if (!firstVoiceRun) {
+    firstVoiceRun = firstVoice().finally(() => {
+      firstVoiceRun = null;
+    });
+  }
+  return firstVoiceRun;
+}
+
+async function setFirstVoiceState(patch) {
+  const { autoVoice } = await browser.storage.local.get('autoVoice');
+  if (!autoVoice) return null;
+  const next = { ...autoVoice, ...patch };
+  await browser.storage.local.set({ autoVoice: next });
+  return next;
+}
+
+async function firstVoice() {
+  const { autoVoice } = await browser.storage.local.get('autoVoice');
+  if (!autoVoice) return { ok: true, done: true };
+
+  try {
+    const reply = await listAndCache();
+    if (!reply || !reply.voices) throw new Error((reply && reply.error) || 'Piper runtime unavailable');
+    const voice = reply.voices.find((v) => v.id === autoVoice.voiceId) || pickFirstVoice(reply.voices);
+    if (!voice) {
+      await browser.storage.local.remove('autoVoice');
+      return { ok: true, done: true };
+    }
+
+    await setFirstVoiceState({
+      state: 'downloading', voiceId: voice.id, name: voice.name,
+      loaded: 0, total: voice.bytes, error: ''
+    });
+
+    if (!voice.installed) {
+      let lastWrite = 0;
+      const onProgress = (voiceId, loaded, total) => {
+        const now = Date.now();
+        if (voiceId !== voice.id || now - lastWrite < 700) return;
+        lastWrite = now;
+        setFirstVoiceState({ loaded, total: total || voice.bytes }).catch(() => {});
+      };
+      firstVoiceProgress = onProgress;
+      try {
+        await Piper.download(voice.id, null);
+      } finally {
+        firstVoiceProgress = null;
+      }
+    }
+
+    // Switch first, then clear the entry, so pages watching it see the
+    // new voice already in place when the download is reported done.
+    const { autoVoice: latest } = await browser.storage.local.get('autoVoice');
+    if (latest && !latest.userPicked) {
+      firstVoiceWriting = voice.id;
+      await browser.storage.local.set({
+        engine: 'piper', voiceId: voice.id, voiceName: voice.name, voiceSpeaker: 0
+      });
+    }
+    await browser.storage.local.remove('autoVoice');
+    // The saved list still says "not downloaded" for it.
+    listAndCache().catch(() => {});
+    return { ok: true, done: true, voiceId: voice.id };
+  } catch (error) {
+    await setFirstVoiceState({ state: 'failed', error: String((error && error.message) || error) }).catch(() => {});
+    return { error: String((error && error.message) || error) };
+  }
+}
+
+let firstVoiceProgress = null;
+// The voice this page itself is switching to: its own write must not count
+// as the reader picking a voice.
+let firstVoiceWriting = '';
+Piper.onProgress((voiceId, loaded, total) => {
+  if (firstVoiceProgress) firstVoiceProgress(voiceId, loaded, total);
+});
+
+// A voice picked anywhere while the first one downloads is the reader's
+// choice: the finished download must not replace it.
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local') return;
+  if (!('engine' in changes || 'voiceId' in changes || 'voiceName' in changes)) return;
+  if (changes.voiceId && firstVoiceWriting && changes.voiceId.newValue === firstVoiceWriting) return;
+  setFirstVoiceState({ userPicked: true }).catch(() => {});
+});
 
 /* ---------------------------------------------------------------------
    Reading session port.

@@ -33,6 +33,7 @@ globalThis.TTSFlowPiper = (() => {
   // overwrite this, and the reader stopped hearing that its sentence ended.
   let listenerTabId = null;
   const downloadTabs = new Map(); // voiceId -> tabId
+  const progressListeners = new Set(); // (voiceId, loaded, total) => void
   let playToken = 0;
   let currentPitch = 1;
   let stopping = false;
@@ -98,6 +99,13 @@ globalThis.TTSFlowPiper = (() => {
         }
 
         if (data.event === 'progress') {
+          for (const listener of progressListeners) {
+            try {
+              listener(data.voiceId, data.loaded, data.total);
+            } catch (e) {
+              /* a listener's problem, not the download's */
+            }
+          }
           broadcast(
             {
               action: 'TTSFLOW_PIPER_PROGRESS',
@@ -453,6 +461,7 @@ globalThis.TTSFlowPiper = (() => {
     speak, pause, resume, stop, setRate,
     previewVoice, stopPreview, PREVIEW_TEXT,
     list, download, remove, flush, addCustom,
+    onProgress: (listener) => progressListeners.add(listener),
     clearAudioCache, shutdown, isBusy, isListener
   };
 })();

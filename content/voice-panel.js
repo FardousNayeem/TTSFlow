@@ -292,14 +292,29 @@
        Rendering
        ---------------------------------------------------------------- */
 
+    // The first neural voice downloading after install: a ring on the
+    // voice button fills as it comes in.
+    setFirstVoice(info) {
+      this.firstVoice = info && info.state === 'downloading' ? info : null;
+      this.renderButton();
+    }
+
     renderButton() {
       if (!this.button) return;
       const { engine, voiceName, speaker } = this.selection;
       let label = voiceName || 'Select voice';
       if (engine === 'piper' && speaker > 0) label = `${label} #${speaker + 1}`;
       const full = engine === 'piper' ? `${label} (neural)` : label;
-      this.button.title = `Voice: ${full}`;
-      this.button.setAttribute('aria-label', `Voice: ${full}`);
+      let title = `Voice: ${full}`;
+      const download = this.firstVoice;
+      if (download) {
+        const pct = download.total ? Math.min(99, Math.round((download.loaded / download.total) * 100)) : 0;
+        title += ` · Downloading ${download.name || 'neural voice'}… ${pct}%`;
+        this.button.style.setProperty('--ttsflow-dl', String(pct));
+      }
+      this.button.classList.toggle('is-downloading', !!download);
+      this.button.title = title;
+      this.button.setAttribute('aria-label', title);
       if (this.compact) {
         if (!this.button.firstChild) this.button.appendChild(NS.icon('voice', { size: 20 }));
         this.button.classList.toggle('is-neural', engine === 'piper');

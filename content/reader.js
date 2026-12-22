@@ -127,6 +127,7 @@
     }
 
     if (autoplayChanged) renderAutoplay();
+    if ('autoVoice' in changes && voicePanel) voicePanel.setFirstVoice(changes.autoVoice.newValue);
     if ('keepAwake' in changes) syncWakeLock();
 
     if (speedChanged) {
@@ -1407,11 +1408,29 @@
     voicePanel.mount(voiceSlot);
     voicePanel.setSystemVoices(systemVoices.map((v) => ({ name: v.name, lang: v.lang })));
     voicePanel.setSelection(currentSelection());
+    watchFirstVoice();
 
     renderSpeed();
     renderProgress();
     renderAutoplay();
     attachEventListeners();
+  }
+
+  // A new install downloads its first neural voice in the background (see
+  // background/main.js). Show it on the voice button, and ask for it: the
+  // waiting request keeps the download alive, and restarts one that the
+  // browser cut short. When it lands, the voice switch arrives through
+  // storage like any other.
+  async function watchFirstVoice() {
+    let autoVoice;
+    try {
+      ({ autoVoice } = await browser.storage.local.get('autoVoice'));
+    } catch (e) {
+      return;
+    }
+    if (!autoVoice) return;
+    if (voicePanel) voicePanel.setFirstVoice(autoVoice);
+    browser.runtime.sendMessage({ action: 'TTSFLOW_FIRST_VOICE' }).catch(() => {});
   }
 
   function renderSpeed() {

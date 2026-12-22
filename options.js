@@ -639,75 +639,80 @@ function bindCustomVoice() {
 /* ---------------------------------------------------------------------
    First run
 
-   Most readers never find the neural voices, which are the best thing
-   TTSFlow has. On install the background opens this page with a flag
-   set, and a card suggests one voice in the reader's own language.
+   On install the background starts downloading a neural voice (Alan for
+   English) and opens this page. The welcome card follows that download
+   through the "autoVoice" entry in storage (see background/main.js), and
+   asking for it here also keeps the download going if it was cut short.
    --------------------------------------------------------------------- */
 
-// Known-good picks per language; otherwise the first single-speaker
-// medium-quality voice in that language.
-const RECOMMENDED = {
-  en: ['en_GB-alan-medium', 'en_GB-alba-medium', 'en_US-amy-medium'],
-  es: ['es_ES-davefx-medium'],
-  vi: ['vi_VN-vais1000-medium'],
-  sv: ['sv_SE-nst-medium']
-};
-const QUALITY_ORDER = ['medium', 'low', 'high', 'x_low'];
-
-function recommendedVoice() {
-  for (const lang of LANGS) {
-    const inLang = piperVoices.filter((v) => TTSFlow.primaryLanguage(v.languageCode) === lang);
-    if (!inLang.length) continue;
-    for (const id of RECOMMENDED[lang] || []) {
-      const hit = inLang.find((v) => v.id === id);
-      if (hit) return hit;
-    }
-    const single = inLang.filter((v) => (v.speakers || 1) === 1);
-    const pool = single.length ? single : inLang;
-    pool.sort((a, b) => QUALITY_ORDER.indexOf(a.quality) - QUALITY_ORDER.indexOf(b.quality));
-    return pool[0];
-  }
-  return null;
-}
+let welcomeShown = false;
 
 async function dismissWelcome() {
   $('welcome').hidden = true;
   await browser.storage.local.remove('welcomePending');
 }
 
-async function showWelcome() {
-  const { welcomePending } = await browser.storage.local.get('welcomePending');
-  if (!welcomePending) return;
+function renderWelcome(autoVoice) {
+  const text = $('welcome-status');
+  const retry = $('welcome-retry');
+  retry.hidden = true;
 
-  // The catalogue did not load (offline, or no runtime): try next time.
-  if (!piperVoices.length) return;
-
-  // Someone who already has a neural voice needs no suggestion.
-  const voice = recommendedVoice();
-  if (!voice || piperVoices.some((v) => v.installed)) {
-    dismissWelcome();
-    return;
-  }
-
-  const get = $('welcome-get');
-  get.textContent = `Download ${voice.name} (${voice.languageCode}, ${mb(voice.bytes)}) and use it`;
-  $('welcome').hidden = false;
-
-  get.addEventListener('click', async () => {
-    get.disabled = true;
-    get.textContent = `Downloading ${voice.name}…`;
-    if (await downloadVoice(voice)) {
-      await save({ engine: 'piper', voiceId: voice.id, voiceName: voice.name, voiceSpeaker: 0 });
+  if (autoVoice && autoVoice.state === 'downloading') {
+    const name = autoVoice.name || 'a neural voice';
+    const pct = autoVoice.total ? ` ${Math.min(99, Math.round((autoVoice.loaded / autoVoice.total) * 100))}%` : '';
+    text.textContent = `Downloading ${name} (${mb(autoVoice.total || 0)})…${pct}. ` +
+      'TTSFlow switches to it by itself when it is ready; until then it reads with your system voice.';
+    if (autoVoice.voiceId && !downloading.has(autoVoice.voiceId)) {
+      downloading.set(autoVoice.voiceId, { loaded: autoVoice.loaded || 0, total: autoVoice.total || 0 });
       renderVoices();
-      status(`Now reading with ${voice.name}. Open a chapter and press Start Playing.`);
-      dismissWelcome();
-    } else {
-      get.disabled = false;
-      get.textContent = `Try downloading ${voice.name} again`;
     }
-  });
-  $('welcome-dismiss').addEventListener('click', dismissWelcome);
+  } else if (autoVoice && autoVoice.state === 'failed') {
+    text.textContent = `Could not download ${autoVoice.name || 'the neural voice'}. ${TTSFlow.friendlyError(autoVoice.error)}`;
+    retry.hidden = false;
+  } else if (autoVoice) {
+    text.textContent = 'Getting a neural voice ready…';
+  } else if (settings.engine === 'piper' && settings.voiceName) {
+    text.textContent = `Reading with ${settings.voiceName}. Open a chapter and press Start Playing.`;
+  } else {
+    text.textContent = 'Open a chapter, press the TTSFlow button, then Start Playing.';
+  }
 }
+
+function firstVoiceFinished(voiceId) {
+  if (!voiceId) return;
+  downloading.delete(voiceId);
+  const voice = piperVoices.find((v) => v.id === voiceId);
+  if (voice) voice.installed = true;
+  renderVoices();
+}
+
+async function startFirstVoice() {
+  const reply = await bg('TTSFLOW_FIRST_VOICE');
+  if (reply && reply.voiceId) firstVoiceFinished(reply.voiceId);
+}
+
+async function showWelcome() {
+  const { welcomePending, autoVoice } = await browser.storage.local.get(['welcomePending', 'autoVoice']);
+  if (autoVoice) startFirstVoice();
+  if (!welcomePending || welcomeShown) return;
+  welcomeShown = true;
+
+  renderWelcome(autoVoice);
+  $('welcome').hidden = false;
+  $('welcome-dismiss').addEventListener('click', dismissWelcome);
+  $('welcome-retry').addEventListener('click', startFirstVoice);
+  $('welcome-other').addEventListener('click', () => {
+    $('voice-search').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    $('voice-search').focus({ preventScroll: true });
+  });
+}
+
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !changes.autoVoice) return;
+  const { oldValue, newValue } = changes.autoVoice;
+  if (!newValue && oldValue) firstVoiceFinished(oldValue.voiceId);
+  if (welcomeShown) renderWelcome(newValue);
+});
 
 async function removeVoice(voice) {
   if (!confirm(`Delete the "${voice.name}" voice (${mb(voice.bytes)})? You can download it again later.`)) {
