@@ -60,25 +60,60 @@
     button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
     /* What the reader on this tab is doing, when there is one. */
+    /* Paused is neutral; playing takes the accent and a small level meter,
+       so the state reads before the words do. */
     #state {
       margin: 0 0 10px;
-      padding: 9px 11px;
-      border-radius: var(--radius);
-      background: var(--accent-soft);
+      padding: 11px 12px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.03);
       font-size: 12px;
-      line-height: 1.45;
+      line-height: 1.4;
     }
     #state[hidden] { display: none; }
-    #state strong { font-weight: 600; }
-    #state .meta { display: block; color: var(--text-dim); }
+    #state.is-playing { background: var(--accent-soft); border-color: rgba(76, 175, 80, 0.25); }
+    #state .top { display: flex; align-items: center; gap: 8px; }
+    #state .glyph {
+      flex: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text-dim);
+    }
+    #state.is-playing .glyph { background: var(--accent); color: var(--accent-ink); }
+    #state .glyph svg { display: block; }
+    #state .meter { display: none; align-items: flex-end; gap: 2px; height: 10px; }
+    #state.is-playing .meter { display: flex; }
+    #state.is-playing .glyph svg { display: none; }
+    #state .meter i {
+      display: block;
+      width: 2px;
+      height: 100%;
+      border-radius: 1px;
+      background: currentColor;
+      transform-origin: bottom;
+      animation: level 0.9s ease-in-out infinite;
+    }
+    #state .meter i:nth-child(2) { animation-delay: -0.3s; }
+    #state .meter i:nth-child(3) { animation-delay: -0.6s; }
+    @keyframes level { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
+    #state strong { flex: 1; font-size: 13px; font-weight: 600; }
+    #state .pct { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text-dim); }
+    #state.is-playing .pct { color: var(--accent); }
     #state .bar {
-      height: 3px;
-      margin-top: 7px;
+      height: 4px;
+      margin: 9px 0 7px;
       border-radius: 2px;
-      background: var(--line);
+      background: rgba(255, 255, 255, 0.08);
       overflow: hidden;
     }
-    #state .bar div { height: 100%; background: var(--accent); }
+    #state .bar div { height: 100%; border-radius: 2px; background: var(--text-dim); transition: width 0.3s ease; }
+    #state.is-playing .bar div { background: var(--accent); }
+    #state .meta { display: block; color: var(--text-dim); }
 
     /* Primary action */
     #startBtn {
@@ -178,6 +213,8 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
+      #state .meter i { animation: none; transform: scaleY(0.7); }
+      #state .bar div { transition: none; }
       button { transition: none; }
       #startBtn:active:not(:disabled) { transform: none; }
     }
@@ -190,9 +227,13 @@
   </header>
 
   <div id="state" role="status" hidden>
-    <strong id="stateTitle"></strong>
-    <span class="meta" id="stateMeta"></span>
+    <div class="top">
+      <span class="glyph" id="stateGlyph" aria-hidden="true"><span class="meter"><i></i><i></i><i></i></span></span>
+      <strong id="stateTitle"></strong>
+      <span class="pct" id="statePct"></span>
+    </div>
     <div class="bar"><div id="stateBar"></div></div>
+    <span class="meta" id="stateMeta"></span>
   </div>
 
   <button id="startBtn">Start Playing</button>

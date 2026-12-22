@@ -55,13 +55,22 @@ function render(state) {
   card.hidden = !running || !state;
   if (card.hidden) return;
 
+  card.classList.toggle('is-playing', !!state.playing);
+  const glyph = document.getElementById('stateGlyph');
+  const oldIcon = glyph.querySelector('svg');
+  if (oldIcon) oldIcon.remove();
+  if (!state.playing) glyph.appendChild(TTSFlow.icon('pause', { size: 11 }));
+
+  const pct = Math.round((state.progress || 0) * 100);
   document.getElementById('stateTitle').textContent = state.playing ? 'Playing' : 'Paused';
+  document.getElementById('statePct').textContent = state.total ? `${pct}%` : '';
+  document.getElementById('stateBar').style.width = `${pct}%`;
+
+  // "Alan, 10 min left". Neural voice ids are lowercase ("alan").
   const parts = [];
-  if (state.total) parts.push(`${Math.round(state.progress * 100)}%`);
+  if (state.voice) parts.push(state.voice.charAt(0).toUpperCase() + state.voice.slice(1).replace(/_/g, ' '));
   if (state.minutesLeft != null) parts.push(minutesLabel(state.minutesLeft));
-  if (state.voice) parts.push(state.voice);
-  document.getElementById('stateMeta').textContent = parts.join(' · ');
-  document.getElementById('stateBar').style.width = `${Math.round((state.progress || 0) * 100)}%`;
+  document.getElementById('stateMeta').textContent = parts.join(', ');
 }
 
 function minutesLabel(minutes) {
