@@ -1346,8 +1346,8 @@
     dock.setAttribute('role', 'toolbar');
     dock.setAttribute('aria-label', 'TTSFlow reader');
 
-    const grip = el('button', { id: 'ttsflow-grip', type: 'button', title: 'TTSFlow menu. Drag to move' });
-    grip.setAttribute('aria-label', 'Open the TTSFlow menu. Drag or use the arrow keys to move the controls');
+    const grip = el('button', { id: 'ttsflow-grip', type: 'button', title: 'Drag to move' });
+    grip.setAttribute('aria-label', 'Move the reader controls');
     const logo = el('img', { id: 'ttsflow-logo', alt: '' });
     logo.src = browser.runtime.getURL('icon-48.png');
     grip.appendChild(logo);
@@ -1602,34 +1602,10 @@
     }
   }
 
-  // The logo opens the toolbar popup, so Settings and Stop are one click
-  // away from the page. Firefox before 149 (and Android) cannot open it
-  // from here; point at the toolbar button instead.
-  async function openPopupMenu() {
-    let reply = null;
-    try {
-      reply = await browser.runtime.sendMessage({ action: 'TTSFLOW_OPEN_POPUP' });
-    } catch (e) {
-      /* fall through */
-    }
-    if (!reply || !reply.ok) toast('TTSFlow: use the TTSFlow button in the toolbar for its menu.');
-  }
-
   function wireDrag(grip) {
     let dragging = false;
     let moved = false;
     let startY = 0;
-    // A drag ends with a click on the grip too; that one must not open
-    // the menu.
-    let justDragged = false;
-
-    grip.addEventListener('click', () => {
-      if (justDragged) {
-        justDragged = false;
-        return;
-      }
-      openPopupMenu();
-    });
 
     grip.addEventListener('pointerdown', (e) => {
       if (isHorizontal() || e.button !== 0) return;
@@ -1658,7 +1634,6 @@
       dragging = false;
       dock.classList.remove('is-dragging');
       if (grip.hasPointerCapture(e.pointerId)) grip.releasePointerCapture(e.pointerId);
-      justDragged = moved;
       if (!moved) return;
       const value = parseFloat(dock.style.getPropertyValue('--ttsflow-dock-y')) / 100;
       if (Number.isFinite(value)) {

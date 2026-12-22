@@ -248,17 +248,6 @@ async function route(request, sender) {
     case 'TTSFLOW_FIRST_VOICE':
       return runFirstVoice();
 
-    // The dock's logo. Firefox 149+ opens the popup without a click on the
-    // toolbar button; older versions and Android refuse, and the reader
-    // then says where the button is.
-    case 'TTSFLOW_OPEN_POPUP':
-      try {
-        await browser.action.openPopup(sender.tab ? { windowId: sender.tab.windowId } : undefined);
-        return { ok: true };
-      } catch (error) {
-        return { ok: false, error: String((error && error.message) || error) };
-      }
-
     case 'TTSFLOW_PIPER_DOWNLOAD':
       return Piper.download(request.voiceId, tabId);
 
