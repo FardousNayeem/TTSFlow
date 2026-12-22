@@ -110,6 +110,7 @@ async function firstVoice() {
 
     await setFirstVoiceState({
       state: 'downloading', voiceId: voice.id, name: voice.name,
+      language: voice.languageName || voice.languageCode || '', quality: voice.quality || '',
       loaded: 0, total: voice.bytes, error: ''
     });
 

@@ -652,30 +652,69 @@ async function dismissWelcome() {
   await browser.storage.local.remove('welcomePending');
 }
 
-function renderWelcome(autoVoice) {
-  const text = $('welcome-status');
-  const retry = $('welcome-retry');
-  retry.hidden = true;
+// Catalogue names are lowercase ("alan").
+function displayName(name) {
+  const text = String(name || '');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
-  if (autoVoice && autoVoice.state === 'downloading') {
-    const name = autoVoice.name || 'a neural voice';
-    const pct = autoVoice.total ? ` ${Math.min(99, Math.round((autoVoice.loaded / autoVoice.total) * 100))}%` : '';
-    text.textContent = `Downloading ${name} (${mb(autoVoice.total || 0)})…${pct}. ` +
-      'If you press Start Playing before it finishes, reading starts in this voice as soon as it is ready.';
+function renderWelcome(autoVoice) {
+  const card = $('welcome-voice');
+  const track = $('welcome-track');
+  const badge = $('welcome-badge');
+  const name = displayName((autoVoice && autoVoice.name) || settings.voiceName) || 'Neural voice';
+  const details = autoVoice ? [autoVoice.language, autoVoice.quality].filter(Boolean).join(' · ') : '';
+  let icon = 'download';
+  let pct = '';
+  let meta = '';
+  let hint = '';
+  let fill = 0;
+  let waiting = false;
+  let failed = false;
+
+  $('welcome-retry').hidden = true;
+
+  if (autoVoice && autoVoice.state === 'downloading' && autoVoice.total) {
+    const ratio = Math.min(0.99, (autoVoice.loaded || 0) / autoVoice.total);
+    pct = `${Math.round(ratio * 100)}%`;
+    meta = [details, `${mb(autoVoice.loaded || 0)} of ${mb(autoVoice.total)}`].filter(Boolean).join(' · ');
+    hint = `Press Start Playing on any chapter now. Reading begins in ${name}'s voice when the download finishes.`;
+    fill = ratio;
     if (autoVoice.voiceId && !downloading.has(autoVoice.voiceId)) {
-      downloading.set(autoVoice.voiceId, { loaded: autoVoice.loaded || 0, total: autoVoice.total || 0 });
+      downloading.set(autoVoice.voiceId, { loaded: autoVoice.loaded || 0, total: autoVoice.total });
       renderVoices();
     }
   } else if (autoVoice && autoVoice.state === 'failed') {
-    text.textContent = `Could not download ${autoVoice.name || 'the neural voice'}. ${TTSFlow.friendlyError(autoVoice.error)}`;
-    retry.hidden = false;
+    icon = 'close';
+    failed = true;
+    meta = `Download failed. ${TTSFlow.friendlyError(autoVoice.error)}`;
+    hint = 'Until then TTSFlow reads with your system voice.';
+    $('welcome-retry').hidden = false;
   } else if (autoVoice) {
-    text.textContent = 'Getting a neural voice ready…';
+    meta = details || 'Getting ready…';
+    waiting = true;
   } else if (settings.engine === 'piper' && settings.voiceName) {
-    text.textContent = `Reading with ${settings.voiceName}. Open a chapter and press Start Playing.`;
+    icon = 'check';
+    meta = 'Ready · in use';
+    fill = 1;
+    hint = 'Open a chapter and press Start Playing.';
   } else {
-    text.textContent = 'Open a chapter, press the TTSFlow button, then Start Playing.';
+    icon = 'voice';
+    meta = 'System voice';
+    hint = 'Open a chapter and press Start Playing.';
   }
+
+  badge.textContent = '';
+  badge.appendChild(TTSFlow.icon(icon, { size: 18 }));
+  card.classList.toggle('is-failed', failed);
+  $('welcome-name').textContent = name;
+  $('welcome-pct').textContent = pct;
+  $('welcome-meta').textContent = meta;
+  $('welcome-hint').textContent = hint;
+  $('welcome-hint').hidden = !hint;
+  track.hidden = failed || (!waiting && !fill);
+  track.classList.toggle('is-waiting', waiting);
+  $('welcome-fill').style.width = waiting ? '' : `${Math.round(fill * 100)}%`;
 }
 
 function firstVoiceFinished(voiceId) {
@@ -699,7 +738,8 @@ async function showWelcome() {
 
   renderWelcome(autoVoice);
   $('welcome').hidden = false;
-  $('welcome-dismiss').addEventListener('click', dismissWelcome);
+  $('welcome-close').appendChild(TTSFlow.icon('close', { size: 16 }));
+  $('welcome-close').addEventListener('click', dismissWelcome);
   $('welcome-retry').addEventListener('click', startFirstVoice);
   $('welcome-other').addEventListener('click', () => {
     $('voice-search').scrollIntoView({ behavior: 'smooth', block: 'center' });
