@@ -17,6 +17,25 @@
 
   const mb = (bytes) => (bytes >= 1048576 ? `${Math.round(bytes / 1048576)} MB` : `${Math.round(bytes / 1024)} KB`);
 
+  // Catalogue ids are lowercase ("alan", "libritts_r").
+  const voiceLabel = (name) => {
+    const text = String(name || '').replace(/_/g, ' ');
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  };
+
+  // "en_GB" / "en-GB" -> "British English".
+  let languageNames = null;
+  const languageLabel = (code) => {
+    const tag = String(code || '').replace('_', '-');
+    if (!tag) return '';
+    try {
+      languageNames = languageNames || new Intl.DisplayNames(['en'], { type: 'language' });
+      return languageNames.of(tag) || tag;
+    } catch (e) {
+      return tag;
+    }
+  };
+
   class VoicePanel {
     constructor({ onSelect, onNotice, onOpen, onPreview, compact = false }) {
       this.onSelect = onSelect;
@@ -205,7 +224,7 @@
       if (reply && reply.ok !== false && !reply.error) {
         const voice = this.piperVoices.find((v) => v.id === voiceId);
         if (voice) voice.installed = true;
-        this.onNotice(`Downloaded ${voice ? voice.name : voiceId}.`);
+        this.onNotice(`Downloaded ${voice ? voiceLabel(voice.name) : voiceId}.`);
       } else {
         this.onNotice(`Download failed. ${NS.friendlyError(reply && reply.error)}`);
       }
@@ -215,7 +234,7 @@
 
     async remove(voiceId) {
       const voice = this.piperVoices.find((v) => v.id === voiceId);
-      const label = voice ? voice.name : voiceId;
+      const label = voice ? voiceLabel(voice.name) : voiceId;
       if (!window.confirm(`Delete the "${label}" voice? It can be downloaded again later.`)) {
         return;
       }
@@ -327,7 +346,7 @@
     renderButton() {
       if (!this.button) return;
       const { engine, voiceName, speaker } = this.selection;
-      let label = voiceName || 'Select voice';
+      let label = (engine === 'piper' ? voiceLabel(voiceName) : voiceName) || 'Select voice';
       if (engine === 'piper' && speaker > 0) label = `${label} #${speaker + 1}`;
       const full = engine === 'piper' ? `${label} (neural)` : label;
       let title = `Voice: ${full}`;
@@ -388,7 +407,7 @@
 
       const summary = document.createElement('span');
       summary.textContent = count
-        ? `${count} voice${count === 1 ? '' : 's'} · ${mb(bytes)} on disk`
+        ? `${count} voice${count === 1 ? '' : 's'} downloaded, ${mb(bytes)}`
         : 'No neural voices downloaded';
       footer.appendChild(summary);
 
@@ -468,7 +487,7 @@
       for (const voice of system) {
         const row = this.rowShell(
           voice.name,
-          `${voice.lang}`,
+          languageLabel(voice.lang),
           this.selection.engine === 'native' && this.selection.voiceName === voice.name
         );
         row.body.addEventListener('click', () => this.pickSystem(voice));
@@ -514,10 +533,14 @@
       el.setAttribute('aria-expanded', String(open));
       el.appendChild(NS.icon('chevron', { size: 14, className: 'ttsflow-voice-chevron' }));
       const strong = document.createElement('span');
-      strong.textContent = count ? `${title} · ${count}` : title;
-      const small = document.createElement('em');
-      small.textContent = hint;
-      el.append(strong, small);
+      strong.textContent = title;
+      el.appendChild(strong);
+      if (count) {
+        const badge = document.createElement('em');
+        badge.className = 'ttsflow-voice-count';
+        badge.textContent = count;
+        el.appendChild(badge);
+      }
       el.addEventListener('click', () => {
         this.groupOpen[group] = !this.groupOpen[group];
         this.renderList();
@@ -551,7 +574,7 @@
       return el;
     }
 
-    rowShell(name, meta, selected) {
+    rowShell(name, meta, selected, tag = '') {
       const el = document.createElement('div');
       el.className = 'ttsflow-voice-row' + (selected ? ' selected' : '');
 
@@ -563,6 +586,12 @@
       nameEl.className = 'ttsflow-voice-name';
       if (selected) nameEl.appendChild(NS.icon('check', { size: 15, className: 'ttsflow-voice-check' }));
       nameEl.append(name);
+      if (tag) {
+        const tagEl = document.createElement('span');
+        tagEl.className = 'ttsflow-voice-tag';
+        tagEl.textContent = tag;
+        nameEl.appendChild(tagEl);
+      }
 
       const metaEl = document.createElement('span');
       metaEl.className = 'ttsflow-voice-meta';
@@ -575,10 +604,15 @@
 
     piperRow(voice) {
       const selected = this.selection.engine === 'piper' && this.selection.voiceId === voice.id;
-      const speakers = (voice.speakers || 1) > 1 ? ` · ${voice.speakers} speakers` : '';
-      const custom = voice.custom ? ' · custom' : '';
-      const meta = `${voice.languageCode} · ${voice.quality} · ${mb(voice.bytes)}${speakers}${custom}`;
-      const { el, body } = this.rowShell(voice.name, meta, selected);
+      const meta = [
+        languageLabel(voice.languageCode) || voice.languageName,
+        mb(voice.bytes),
+        (voice.speakers || 1) > 1 ? `${voice.speakers} speakers` : ''
+      ].filter(Boolean).join(', ');
+      // Quality as a tag beside the name, so "Alan" low and medium differ
+      // at a glance.
+      const quality = voice.custom ? 'Custom' : voiceLabel(voice.quality);
+      const { el, body } = this.rowShell(voiceLabel(voice.name), meta, selected, quality);
       el.dataset.voiceId = voice.id;
 
       body.addEventListener('click', () => this.pickPiper(voice));
@@ -655,16 +689,16 @@
 
       if (voice.installed) {
         button.classList.add('danger');
-        button.title = `Delete ${voice.name} (${mb(voice.bytes)})`;
-        button.setAttribute('aria-label', `Delete ${voice.name}`);
+        button.title = `Delete ${voiceLabel(voice.name)} (${mb(voice.bytes)})`;
+        button.setAttribute('aria-label', `Delete ${voiceLabel(voice.name)}`);
         button.appendChild(NS.icon('trash', { size: 17 }));
         button.addEventListener('click', (e) => {
           e.stopPropagation();
           this.remove(voice.id);
         });
       } else {
-        button.title = `Download ${voice.name} (${mb(voice.bytes)})`;
-        button.setAttribute('aria-label', `Download ${voice.name}`);
+        button.title = `Download ${voiceLabel(voice.name)} (${mb(voice.bytes)})`;
+        button.setAttribute('aria-label', `Download ${voiceLabel(voice.name)}`);
         button.appendChild(NS.icon('download', { size: 17 }));
         button.addEventListener('click', (e) => {
           e.stopPropagation();

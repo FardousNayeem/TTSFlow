@@ -504,6 +504,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 6px 6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ttsflow-border) transparent;
 }
 
 /* Group headers are accordion toggles: neural voices first and open,
@@ -548,11 +550,37 @@
   transform: none;
 }
 
-#ttsflow-dock .ttsflow-voice-group em {
+#ttsflow-dock .ttsflow-voice-group .ttsflow-voice-count {
+  flex: none;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px !important;
+  background: var(--ttsflow-hover);
+  font-family: var(--ttsflow-num-font);
   font-style: normal;
-  font-weight: 400;
-  font-size: 11.5px;
+  font-weight: 600;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
   color: var(--ttsflow-muted);
+}
+
+/* Quality beside the voice name: "Alan  Medium". */
+#ttsflow-dock .ttsflow-voice-tag {
+  flex: none;
+  margin-left: 7px;
+  padding: 1px 6px;
+  border-radius: 5px !important;
+  background: var(--ttsflow-hover);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--ttsflow-muted);
+}
+
+#ttsflow-dock .ttsflow-voice-row.selected .ttsflow-voice-tag {
+  background: var(--ttsflow-accent-soft);
+  color: var(--ttsflow-accent);
 }
 
 /* Speaker stepper under a selected multi-speaker neural voice. */
@@ -653,6 +681,7 @@
   display: flex;
   align-items: center;
   font-size: 13px;
+  font-weight: 500;
   color: var(--ttsflow-text);
   overflow: hidden;
   text-overflow: ellipsis;
