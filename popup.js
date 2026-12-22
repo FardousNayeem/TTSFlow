@@ -48,6 +48,7 @@ async function ensureContentScripts(tabId) {
 // "Stop Playing" used to show whenever a reader was open, paused or not.
 // The state card says which, and the button says what it does.
 function render(state) {
+  lastState = state || null;
   startBtn.textContent = running ? 'Stop reading' : 'Start Playing';
   startBtn.classList.toggle('stop', running);
 
@@ -123,10 +124,21 @@ startBtn.addEventListener('click', async () => {
   window.close();
 });
 
+// Play closes the popup and gets out of the way; pause keeps it open
+// and shows the paused card, ready to resume or stop.
+let lastState = null;
+
 document.getElementById('toggleBtn').addEventListener('click', async () => {
   if (!activeTab || !activeTab.id) return;
+  const wasPlaying = !!(lastState && lastState.playing);
   await send(activeTab.id, { action: 'TTSFLOW_TOGGLE' });
-  window.close();
+  if (!wasPlaying) {
+    window.close();
+    return;
+  }
+  const pong = await send(activeTab.id, { action: 'TTSFLOW_PING' });
+  running = !!(pong && pong.running);
+  render(pong && pong.state);
 });
 
 settingsBtn.addEventListener('click', () => {
