@@ -296,7 +296,7 @@
     'aside, [role="complementary"], [role="navigation"], [role="note"], figure, ' +
     '.infobox, .navbox, .vertical-navbox, .sidebar, .toc, #toc, .thumb, .hatnote, ' +
     '.mw-editsection, sup.reference, .mw-references-wrap, .reflist, .metadata, ' +
-    '.ambox, .shortdescription, .mw-jump-link';
+    '.ambox, .shortdescription, .mw-jump-link, .noprint';
 
   // Headings that end an article: what follows is lists of links.
   const END_HEADINGS = new Set([
@@ -316,7 +316,9 @@
     'thanks for reading',
     "author's note",
     'royal road® is the home',
-    'showing 1 to'
+    'showing 1 to',
+    // NovelFull and its mirrors, under every chapter.
+    'if you find any errors ( ads popup'
   ];
 
   // Chapter-link labels, compared after navLabel() strips arrows and
@@ -645,9 +647,11 @@
     return block.text.replace(/\s+/g, ' ').trim();
   }
 
-  // Every piece of text sits inside a link or a button.
+  // Every piece of text sits inside a link or a button. The spaces
+  // between the links do not count.
   function isControl(block) {
-    return block.pieces.every((piece) => piece.node.parentElement && piece.node.parentElement.closest(CONTROL));
+    return block.pieces.every((piece) => !/\S/.test(piece.node.nodeValue) ||
+      (piece.node.parentElement && piece.node.parentElement.closest(CONTROL)));
   }
 
   function isHeadingElement(el) {
@@ -680,7 +684,8 @@
   function isStoryLine(block) {
     const text = blockText(block);
     if (isControl(block) || !/\p{L}/u.test(text) || /\d+\s*(\/\s*\d+|%)/.test(text)) return false;
-    return /[.!?。！？…"”’'»]$/u.test(text) || text.split(' ').length >= 4;
+    // "Three days later" opens many chapters without a full stop.
+    return /[.!?。！？…"”’'»]$/u.test(text) || text.split(' ').length >= 2;
   }
 
   function findStart(entries) {
@@ -749,6 +754,10 @@
         if (!started) continue;
         break;
       }
+
+      // A row of links or buttons (FreeWebNovel's "Home Info Comments
+      // Library" under the chapter) is the site's, not the story's.
+      if (isControl(block)) continue;
 
       for (const { start, end } of splitSentences(block.text)) {
         const raw = block.text.slice(start, end);
