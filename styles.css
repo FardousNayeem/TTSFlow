@@ -250,20 +250,27 @@
   cursor: progress;
 }
 
+/* Page progress, the same size as the buttons above it. While the first
+   neural voice downloads it shows that instead, in the accent colour. */
 #ttsflow-dock #ttsflow-progress-text {
-  display: block;
-  padding: 3px 0 2px;
-  font-size: 10px;
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 30px;
+  margin: 4px 0 2px;
+  border-radius: 9px !important;
+  background: var(--ttsflow-hover);
+  font-size: 10.5px;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
-  text-align: center;
-  color: var(--ttsflow-muted);
+  color: var(--ttsflow-text);
   cursor: default;
 }
 
-#ttsflow-dock #ttsflow-progress-text.is-state {
-  color: var(--ttsflow-text);
-  font-size: 9.5px;
+#ttsflow-dock #ttsflow-progress-text.is-downloading {
+  background: var(--ttsflow-accent-soft);
+  color: var(--ttsflow-accent);
 }
 
 #ttsflow-dock .ttsflow-dock-sep {
@@ -743,7 +750,7 @@
   }
 
   #ttsflow-dock #ttsflow-progress-text {
-    padding: 0 4px;
+    margin: 0 2px;
   }
 
   #ttsflow-dock .ttsflow-dock-sep {

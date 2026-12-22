@@ -37,6 +37,22 @@
   // Set while play waits for the first neural voice to finish downloading
   // after install: { name, loaded, total }. Nothing is spoken meanwhile.
   let firstVoiceWait = null;
+  // The first neural voice's download, while it runs: { name, loaded, total }.
+  // The dock's readout shows it in place of the reading percentage.
+  let modelDownload = null;
+
+  // Neural voice ids are lowercase ("alan", "libritts_r").
+  function voiceLabel(name) {
+    const text = String(name || '').replace(/_/g, ' ');
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
+  function noteModelDownload(info) {
+    modelDownload = info && info.state === 'downloading'
+      ? { name: info.name, loaded: info.loaded || 0, total: info.total || 0 }
+      : null;
+    renderProgress();
+  }
   let dismissGesturePrompt = null;
 
   const settings = {
@@ -133,10 +149,11 @@
     if ('autoVoice' in changes) {
       const info = changes.autoVoice.newValue;
       if (voicePanel) voicePanel.setFirstVoice(info);
+      noteModelDownload(info);
       if (firstVoiceWait && info && info.state === 'failed') {
         // Read with the system voice rather than wait forever.
         firstVoiceWait = null;
-        toast(`TTSFlow: could not download ${info.name || 'the neural voice'}, so a system voice is reading. Try again from Settings.`);
+        toast(`TTSFlow: could not download ${voiceLabel(info.name) || 'the neural voice'}, so a system voice is reading. Try again from Settings.`);
         if (isPlaying) playCurrentSentence();
       } else if (firstVoiceWait && info) {
         firstVoiceWait = { name: info.name, loaded: info.loaded || 0, total: info.total || 0 };
@@ -1296,7 +1313,7 @@
     }
 
     firstVoiceWait = settings.engine === 'piper' ? null : await shouldWaitForFirstVoice();
-    if (firstVoiceWait) toast(`TTSFlow: downloading ${firstVoiceWait.name || 'a neural voice'}. Reading starts when it is ready.`);
+    if (firstVoiceWait) toast(`TTSFlow: downloading ${voiceLabel(firstVoiceWait.name) || 'a neural voice'}. Reading starts when it is ready.`);
 
     isPlaying = true;
     setPlayPauseIcon();
@@ -1464,6 +1481,7 @@
     }
     if (!autoVoice) return;
     if (voicePanel) voicePanel.setFirstVoice(autoVoice);
+    noteModelDownload(autoVoice);
     browser.runtime.sendMessage({ action: 'TTSFLOW_FIRST_VOICE' }).catch(() => {});
   }
 
@@ -1515,24 +1533,22 @@
     const total = sentences.length || 1;
     const ratio = sentences.length ? (currentIndex + 1) / total : 0;
     dock.style.setProperty('--ttsflow-progress', String(ratio));
-    // The readout says what the reader is doing, not only where it is: the
-    // dock fades while playing, so a glance should tell paused from playing.
+    // How far through the page; while the first neural voice downloads,
+    // how far through that instead (in the accent colour).
     const text = document.getElementById('ttsflow-progress-text');
     if (text) {
       const percent = `${Math.round(ratio * 100)}%`;
-      let state = percent;
-      if (dock.classList.contains('is-loading')) state = 'Next';
-      else if (!isPlaying) state = 'Paused';
-      else if (firstVoiceWait) {
-        const { loaded, total } = firstVoiceWait;
-        state = total ? `${Math.min(99, Math.round((loaded / total) * 100))}%` : '…';
+      const download = modelDownload || firstVoiceWait;
+      let shown = percent;
+      if (download) {
+        shown = download.total ? `${Math.min(99, Math.round((download.loaded / download.total) * 100))}%` : '…';
       }
-      text.textContent = state;
-      text.classList.toggle('is-state', state !== percent);
+      text.textContent = shown;
+      text.classList.toggle('is-downloading', !!download);
       const left = minutesLeft();
       const leftText = left == null ? '' : left < 1 ? ', under a minute left' : `, about ${left} min left`;
-      text.title = firstVoiceWait
-        ? `Downloading ${firstVoiceWait.name || 'the neural voice'}. Reading starts when it is ready.`
+      text.title = download
+        ? `Downloading ${voiceLabel(download.name) || 'the neural voice'}: ${shown}${firstVoiceWait ? '. Reading starts when it is ready.' : ''}`
         : `Sentence ${currentIndex + 1} of ${sentences.length} (${percent}${leftText})`;
     }
   }
