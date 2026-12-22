@@ -12071,7 +12071,8 @@ async function readBlob(url) {
     });
     const path = url.split("/").at(-1);
     const file = await dir.getFileHandle(path);
-    return await file.getFile();
+    const found = await file.getFile();
+    return found.size ? found : void 0;
   } catch (e) {
     return void 0;
   }
@@ -12360,7 +12361,7 @@ async function download(voiceId, callback) {
   const path = PATH_MAP[voiceId];
   const urls = [`${HF_BASE}/${path}`, `${HF_BASE}/${path}.json`];
   await Promise.all(urls.map(async (url) => {
-    writeBlob(url, await fetchBlob(url, url.endsWith(".onnx") ? callback : void 0));
+    await writeBlob(url, await fetchBlob(url, url.endsWith(".onnx") ? callback : void 0));
   }));
 }
 async function remove(voiceId) {

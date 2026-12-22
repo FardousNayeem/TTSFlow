@@ -86,11 +86,21 @@ console.log(`copied   ort-wasm-simd.wasm  ${mb(fs.statSync(ortWasm).size)}`);
    e) The library only loads voices from its own catalogue. A hook lets the
       worker hand it a custom voice's model and config from TTSFlow's own
       storage instead (see "Custom voices" in piper/worker.src.js).
+
+   f) download() does not await the write of each file to OPFS, so it
+      reports a voice as downloaded while 60 MB is still being written.
+      Reading with it straight away (the first voice after install
+      switches over the moment its download resolves) opened an empty or
+      partial file and model loading failed, until the write caught up.
+
+   g) A voice file left empty by an interrupted write was read back as a
+      cached model and failed to load forever. An empty file now counts
+      as missing, so it is fetched again.
    --------------------------------------------------------------------- */
 
 const applied = {
   threads: 0, onnxBase: 0, wasmBase: 0, speaker: 0, phonemeLet: 0, phonemeRange: 0,
-  customConfig: 0, customModel: 0
+  customConfig: 0, customModel: 0, awaitWrite: 0, emptyFile: 0
 };
 
 const localizeLibrary = {
@@ -171,6 +181,22 @@ const localizeLibrary = {
         'const modelBlob = custom ? custom.model : await getBlob('
       );
       if (out !== customModel) applied.customModel++;
+
+      // (f) Finish writing before reporting the download done.
+      const awaitWrite = out;
+      out = out.replaceAll(
+        'writeBlob(url, await fetchBlob(url, url.endsWith(".onnx") ? callback : void 0));',
+        'await writeBlob(url, await fetchBlob(url, url.endsWith(".onnx") ? callback : void 0));'
+      );
+      if (out !== awaitWrite) applied.awaitWrite++;
+
+      // (g) An empty cached file is no file.
+      const emptyFile = out;
+      out = out.replaceAll(
+        'const file = await dir.getFileHandle(path);\n    return await file.getFile();',
+        'const file = await dir.getFileHandle(path);\n    const found = await file.getFile();\n    return found.size ? found : void 0;'
+      );
+      if (out !== emptyFile) applied.emptyFile++;
 
       return { contents: out, loader: 'js' };
     });
