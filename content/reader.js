@@ -1525,7 +1525,7 @@
       else if (!isPlaying) state = 'Paused';
       else if (firstVoiceWait) {
         const { loaded, total } = firstVoiceWait;
-        state = total ? `${Math.min(99, Math.round((loaded / total) * 100))}%↓` : '↓';
+        state = total ? `${Math.min(99, Math.round((loaded / total) * 100))}%` : '…';
       }
       text.textContent = state;
       text.classList.toggle('is-state', state !== percent);
