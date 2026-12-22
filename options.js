@@ -206,7 +206,7 @@ async function previewNeural(voice) {
 
   previewing = voice.id;
   refreshPreviewButtons();
-  status(`Preparing ${voice.name}…`);
+  status(`Preparing ${displayName(voice.name)}…`);
 
   const reply = await bg('TTSFLOW_PIPER_PREVIEW', {
     voiceId: voice.id,
@@ -219,10 +219,10 @@ async function previewNeural(voice) {
   if (reply.error) {
     previewing = null;
     refreshPreviewButtons();
-    status(`Could not preview ${voice.name}. ${TTSFlow.friendlyError(reply.error)}`, true);
+    status(`Could not preview ${displayName(voice.name)}. ${TTSFlow.friendlyError(reply.error)}`, true);
     return;
   }
-  status(`Playing ${voice.name}.`);
+  status(`Playing ${displayName(voice.name)}.`);
 }
 
 /* ---------------------------------------------------------------------
@@ -312,7 +312,7 @@ function renderVoices() {
   const installed = piperVoices.filter((v) => v.installed);
   const bytes = installed.reduce((sum, v) => sum + v.bytes, 0);
   $('voice-summary').textContent = installed.length
-    ? `${installed.length} voice${installed.length === 1 ? '' : 's'} downloaded · ${mb(bytes)}`
+    ? `${installed.length} voice${installed.length === 1 ? '' : 's'} downloaded, ${mb(bytes)}`
     : 'No neural voices downloaded';
   $('delete-all').disabled = installed.length === 0;
 
@@ -342,12 +342,16 @@ function voiceRow(voice) {
   const info = document.createElement('div');
   info.className = 'info';
   const name = document.createElement('strong');
-  name.textContent = voice.name;
+  name.textContent = displayName(voice.name);
   const meta = document.createElement('span');
   const active = settings.engine === 'piper' && settings.voiceId === voice.id;
-  const speakers = voice.speakers > 1 ? ` · ${voice.speakers} speakers` : '';
-  const custom = voice.custom ? ' · custom' : '';
-  meta.textContent = `${voice.languageCode} · ${voice.quality} · ${mb(voice.bytes)}${speakers}${custom}${active ? ' · in use' : ''}`;
+  row.classList.toggle('is-active', active);
+  meta.textContent = [
+    languageLabel(voice),
+    voice.custom ? 'custom voice' : `${String(voice.quality || '').replace('_', ' ')} quality`,
+    mb(voice.bytes),
+    voice.speakers > 1 ? `${voice.speakers} speakers` : ''
+  ].filter(Boolean).join(', ');
   info.append(name, meta);
 
   // Multi-speaker models are many voices in one download. Pick one here;
@@ -399,25 +403,31 @@ function voiceActions(voice) {
     const play = document.createElement('button');
     play.className = 'icon-btn';
     play.appendChild(TTSFlow.icon(previewing === voice.id ? 'stop' : 'play', { size: 16 }));
-    play.title = previewing === voice.id ? 'Stop preview' : `Preview ${voice.name}`;
+    play.title = previewing === voice.id ? 'Stop preview' : `Preview ${displayName(voice.name)}`;
     play.setAttribute('aria-label', play.title);
     play.addEventListener('click', () => previewNeural(voice));
     wrap.appendChild(play);
 
-    const use = document.createElement('button');
-    use.textContent = 'Use';
-    use.disabled = settings.engine === 'piper' && settings.voiceId === voice.id;
-    use.addEventListener('click', async () => {
-      await save({ engine: 'piper', voiceId: voice.id, voiceName: voice.name, voiceSpeaker: 0 });
-      status(`Now reading with ${voice.name}.`);
-      renderVoices();
-    });
+    let use;
+    if (settings.engine === 'piper' && settings.voiceId === voice.id) {
+      use = document.createElement('span');
+      use.className = 'in-use';
+      use.append(TTSFlow.icon('check', { size: 15 }), 'In use');
+    } else {
+      use = document.createElement('button');
+      use.textContent = 'Use';
+      use.addEventListener('click', async () => {
+        await save({ engine: 'piper', voiceId: voice.id, voiceName: voice.name, voiceSpeaker: 0 });
+        status(`Now reading with ${displayName(voice.name)}.`);
+        renderVoices();
+      });
+    }
 
     const del = document.createElement('button');
     del.className = 'icon-btn danger';
     del.appendChild(TTSFlow.icon('trash', { size: 17 }));
-    del.title = `Delete ${voice.name} (${mb(voice.bytes)})`;
-    del.setAttribute('aria-label', `Delete ${voice.name}`);
+    del.title = `Delete ${displayName(voice.name)} (${mb(voice.bytes)})`;
+    del.setAttribute('aria-label', `Delete ${displayName(voice.name)}`);
     del.addEventListener('click', () => removeVoice(voice));
 
     wrap.append(use, del);
@@ -425,8 +435,8 @@ function voiceActions(voice) {
     const get = document.createElement('button');
     get.className = 'icon-btn';
     get.appendChild(TTSFlow.icon('download', { size: 17 }));
-    get.title = `Download ${voice.name} (${mb(voice.bytes)})`;
-    get.setAttribute('aria-label', `Download ${voice.name}`);
+    get.title = `Download ${displayName(voice.name)} (${mb(voice.bytes)})`;
+    get.setAttribute('aria-label', `Download ${displayName(voice.name)}`);
     get.addEventListener('click', () => downloadVoice(voice));
     wrap.appendChild(get);
   }
@@ -438,17 +448,17 @@ async function downloadVoice(voice) {
   if (downloading.has(voice.id)) return false;
   downloading.set(voice.id, { loaded: 0, total: voice.bytes });
   renderVoices();
-  status(`Downloading ${voice.name} (${mb(voice.bytes)})…`);
+  status(`Downloading ${displayName(voice.name)} (${mb(voice.bytes)})…`);
 
   const reply = await bg('TTSFLOW_PIPER_DOWNLOAD', { voiceId: voice.id });
   downloading.delete(voice.id);
 
   const ok = !reply.error;
   if (!ok) {
-    status(`Could not download ${voice.name}. ${TTSFlow.friendlyError(reply.error)}`, true);
+    status(`Could not download ${displayName(voice.name)}. ${TTSFlow.friendlyError(reply.error)}`, true);
   } else {
     voice.installed = true;
-    status(`${voice.name} is ready to use.`);
+    status(`${displayName(voice.name)} is ready to use.`);
   }
   renderVoices();
   return ok;
@@ -616,7 +626,7 @@ async function addCustomVoice() {
     $('custom-name').value = '';
     customProgress('');
     renderVoices();
-    status(`Added ${reply.voice.name}. Press Use to read with it.`);
+    status(`Added ${displayName(reply.voice.name)}. Press Use to read with it.`);
   } catch (error) {
     customProgress('');
     status(error instanceof Plain ? error.message : `Could not add the voice. ${TTSFlow.friendlyError(error)}`, true);
@@ -652,10 +662,22 @@ async function dismissWelcome() {
   await browser.storage.local.remove('welcomePending');
 }
 
-// Catalogue names are lowercase ("alan").
+// Catalogue names are lowercase ids ("alan", "libritts_r").
 function displayName(name) {
-  const text = String(name || '');
+  const text = String(name || '').replace(/_/g, ' ');
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// "en_GB" -> "British English", "de_DE" -> "German (Germany)".
+let languageNames = null;
+function languageLabel(voice) {
+  const code = String(voice.languageCode || '').replace('_', '-');
+  try {
+    languageNames = languageNames || new Intl.DisplayNames(['en'], { type: 'language' });
+    return languageNames.of(code) || voice.languageName || code;
+  } catch (e) {
+    return voice.languageName || code;
+  }
 }
 
 function renderWelcome(autoVoice) {
@@ -663,7 +685,11 @@ function renderWelcome(autoVoice) {
   const track = $('welcome-track');
   const badge = $('welcome-badge');
   const name = displayName((autoVoice && autoVoice.name) || settings.voiceName) || 'Neural voice';
-  const details = autoVoice ? [autoVoice.language, autoVoice.quality].filter(Boolean).join(' · ') : '';
+  const details = autoVoice ? [
+    autoVoice.languageCode || autoVoice.language
+      ? languageLabel({ languageCode: autoVoice.languageCode, languageName: autoVoice.language }) : '',
+    autoVoice.quality ? `${autoVoice.quality.replace('_', ' ')} quality` : ''
+  ].filter(Boolean).join(', ') : '';
   let icon = 'download';
   let pct = '';
   let meta = '';
@@ -677,7 +703,7 @@ function renderWelcome(autoVoice) {
   if (autoVoice && autoVoice.state === 'downloading' && autoVoice.total) {
     const ratio = Math.min(0.99, (autoVoice.loaded || 0) / autoVoice.total);
     pct = `${Math.round(ratio * 100)}%`;
-    meta = [details, `${mb(autoVoice.loaded || 0)} of ${mb(autoVoice.total)}`].filter(Boolean).join(' · ');
+    meta = [details, `${mb(autoVoice.loaded || 0)} of ${mb(autoVoice.total)}`].filter(Boolean).join(', ');
     hint = `Press Start Playing on any chapter now. Reading begins in ${name}'s voice when the download finishes.`;
     fill = ratio;
     if (autoVoice.voiceId && !downloading.has(autoVoice.voiceId)) {
@@ -695,7 +721,7 @@ function renderWelcome(autoVoice) {
     waiting = true;
   } else if (settings.engine === 'piper' && settings.voiceName) {
     icon = 'check';
-    meta = 'Ready · in use';
+    meta = 'Downloaded and in use';
     fill = 1;
     hint = 'Open a chapter and press Start Playing.';
   } else {
@@ -755,12 +781,12 @@ browser.storage.onChanged.addListener((changes, area) => {
 });
 
 async function removeVoice(voice) {
-  if (!confirm(`Delete the "${voice.name}" voice (${mb(voice.bytes)})? You can download it again later.`)) {
+  if (!confirm(`Delete the "${displayName(voice.name)}" voice (${mb(voice.bytes)})? You can download it again later.`)) {
     return;
   }
   const reply = await bg('TTSFLOW_PIPER_REMOVE', { voiceId: voice.id });
   if (reply.error) {
-    status(`Could not delete ${voice.name}. ${TTSFlow.friendlyError(reply.error)}`, true);
+    status(`Could not delete ${displayName(voice.name)}. ${TTSFlow.friendlyError(reply.error)}`, true);
     return;
   }
   voice.installed = false;
@@ -770,7 +796,7 @@ async function removeVoice(voice) {
   if (settings.engine === 'piper' && settings.voiceId === voice.id) {
     await save({ engine: 'native', voiceId: '', voiceName: $('system-voice').value || '' });
   }
-  status(`Deleted ${voice.name}.`);
+  status(`Deleted ${displayName(voice.name)}.`);
   renderVoices();
 }
 
