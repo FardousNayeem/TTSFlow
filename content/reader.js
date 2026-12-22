@@ -241,7 +241,7 @@
   const CONTENT_SELECTORS = [
     '.reader-container', '.chapter-inner', '.chapter-body', '.chapter-content',
     '#chapter-content', '#chapter-container', '.chapter-text', '.reader-content',
-    '.entry-content', 'article'
+    '.entry-content', '.mw-parser-output', 'article'
   ];
 
   // A known container only counts if it actually holds prose; several sites
@@ -266,6 +266,22 @@
   const SKIP_CONTAINERS =
     '.ad-blocker-message, .wtr-ads, .ads-report-warning, .bottom-reader-nav, ' +
     '.nitropay-ad-placeholder, nav, header, footer, .btn, button, #ttsflow-dock';
+
+  // Boxes beside or inside an article that are not part of its text:
+  // Wikipedia's infobox, image thumbnails and their captions, contents
+  // lists, "main article" notes, edit links and [1] reference markers, and
+  // the same kinds of panel on other sites.
+  const SIDE_CONTAINERS =
+    'aside, [role="complementary"], [role="navigation"], [role="note"], figure, ' +
+    '.infobox, .navbox, .vertical-navbox, .sidebar, .toc, #toc, .thumb, .hatnote, ' +
+    '.mw-editsection, sup.reference, .mw-references-wrap, .reflist, .metadata, ' +
+    '.ambox, .shortdescription, .mw-jump-link';
+
+  // Headings that end an article: what follows is lists of links.
+  const END_HEADINGS = new Set([
+    'references', 'external links', 'see also', 'notes', 'further reading',
+    'bibliography', 'sources', 'citations', 'footnotes'
+  ]);
 
   // `.portlet-body` used to be here, as the Royal Road comments wrapper. Royal
   // Road now nests the chapter itself inside a `.portlet-body`, so every
@@ -383,6 +399,17 @@
     return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0';
   }
 
+  // A box floated to one side of the text and much narrower than it: an
+  // infobox, an image with its caption, a "quick facts" panel. Drop caps
+  // are floated too, so anything small is kept.
+  function isSideBox(el, rootWidth) {
+    if (!rootWidth || el.tagName === 'IMG') return false;
+    const style = getComputedStyle(el);
+    if (style.float !== 'left' && style.float !== 'right') return false;
+    const box = el.getBoundingClientRect();
+    return box.width >= 100 && box.height >= 60 && box.width < rootWidth * 0.6;
+  }
+
   // Groups the visible text nodes under `root` into blocks. Each block keeps
   // a flat string plus the text-node pieces it was built from, so a string
   // offset can be turned back into a DOM position.
@@ -390,6 +417,7 @@
     const result = [];
     const blockOf = new Map();
     let current = null;
+    const rootWidth = root.getBoundingClientRect().width;
 
     const blockFor = (parent) => {
       if (blockOf.has(parent)) return blockOf.get(parent);
@@ -404,7 +432,9 @@
         if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
         if (IGNORED_TAGS.has(node.tagName)) return NodeFilter.FILTER_REJECT;
         if (node.matches(SKIP_CONTAINERS)) return NodeFilter.FILTER_REJECT;
+        if (node.matches(SIDE_CONTAINERS)) return NodeFilter.FILTER_REJECT;
         if (!isRendered(node)) return NodeFilter.FILTER_REJECT;
+        if (isSideBox(node, rootWidth)) return NodeFilter.FILTER_REJECT;
         return NodeFilter.FILTER_ACCEPT;
       }
     });
@@ -577,6 +607,108 @@
     return text.replace(/\s+/g, ' ').trim();
   }
 
+  /* ---------------------------------------------------------------------
+     Where reading starts
+
+     The container picked above often also holds the site's own toolbar:
+     "Ch. 545 / 1446", "37.69%", Prev and Next, a translation switcher. So
+     find where the prose itself begins, then step back over the title
+     lines directly above it, and start there.
+     --------------------------------------------------------------------- */
+
+  const CONTROL = 'a, button, [role="button"], [role="tab"], select, label';
+  const TITLE_PATTERN =
+    /^(chapter|ch\.?|episode|ep\.?|part|vol\.?|volume|book|prologue|epilogue|interlude|side story|extra|#\s*\d|capítulo|cap\.?|chương|kapitel|chapitre|глава|第)/iu;
+
+  function blockText(block) {
+    return block.text.replace(/\s+/g, ' ').trim();
+  }
+
+  // Every piece of text sits inside a link or a button.
+  function isControl(block) {
+    return block.pieces.every((piece) => piece.node.parentElement && piece.node.parentElement.closest(CONTROL));
+  }
+
+  function isHeadingElement(el) {
+    return /^H[1-6]$/.test(el.tagName) || el.getAttribute('role') === 'heading';
+  }
+
+  // A run of ordinary sentences: long, ends like a sentence, not a link.
+  function isProse(block) {
+    const text = blockText(block);
+    return text.length >= 80 && /[.!?。！？…"”’'»)]$/u.test(text) &&
+      !isHeadingElement(block.el) && !isControl(block);
+  }
+
+  // "Chapter 544: The Lord Returns (3)", "#544 Return of the Lord", or a
+  // short line set as a heading or entirely in bold. Not a counter such as
+  // "Ch. 545 / 1446".
+  function isTitle(block) {
+    const text = blockText(block);
+    if (!text || text.length > 140 || isControl(block)) return false;
+    if (/\d+\s*\/\s*\d+/.test(text) || /^[\d\s.,:%#/()–—-]+$/.test(text)) return false;
+    if (isHeadingElement(block.el) || TITLE_PATTERN.test(text)) return true;
+    // A bold one-word label is more often a badge than a title.
+    return text.split(' ').length >= 2 && block.pieces.every((piece) =>
+      piece.node.parentElement && piece.node.parentElement.closest('b, strong') &&
+      block.el.contains(piece.node.parentElement.closest('b, strong')));
+  }
+
+  // A short line of the story itself, such as dialogue: "Hey!", or a line
+  // of a few words. Not a counter, a percentage or a one-word label.
+  function isStoryLine(block) {
+    const text = blockText(block);
+    if (isControl(block) || !/\p{L}/u.test(text) || /\d+\s*(\/\s*\d+|%)/.test(text)) return false;
+    return /[.!?。！？…"”’'»]$/u.test(text) || text.split(' ').length >= 4;
+  }
+
+  function findStart(entries) {
+    // Prose that goes on: this block and at least one more among the next
+    // few, so a lone site description above the chapter is not mistaken
+    // for it.
+    let prose = -1;
+    for (let i = 0; i < entries.length; i++) {
+      if (entries[i].boundary || !isProse(entries[i].block)) continue;
+      let more = 0;
+      for (let j = i + 1; j < Math.min(entries.length, i + 5); j++) {
+        if (!entries[j].boundary && isProse(entries[j].block)) more++;
+      }
+      if (more >= 1 || i === entries.length - 1) {
+        prose = i;
+        break;
+      }
+    }
+    if (prose <= 0) return 0;
+
+    let start = prose;
+    for (let j = prose - 1; j >= 0; j--) {
+      const { block, boundary } = entries[j];
+      if (boundary) break;
+      if (isTitle(block)) {
+        start = j;
+        continue;
+      }
+      // Dialogue lines above the first long paragraph are part of the
+      // story, but only before any title has been taken.
+      if (start === j + 1 && !isTitle(entries[start].block) && isStoryLine(block)) {
+        start = j;
+        continue;
+      }
+      break;
+    }
+    return start;
+  }
+
+  function isBoundaryBlock(block, lower) {
+    return !!block.el.closest(STOP_CONTAINERS) ||
+      // Only a real control: a paragraph of dialogue that is just "Next!"
+      // must not end the chapter.
+      (isNavLabel(lower) && block.pieces.some((piece) =>
+        piece.node.parentElement && piece.node.parentElement.closest('a, button, [role="button"]'))) ||
+      (isHeadingElement(block.el) && END_HEADINGS.has(navLabel(lower))) ||
+      STOP_PHRASES.some((phrase) => lower.includes(phrase));
+  }
+
   function extractSentences(doc) {
     const root = findContentArea(doc);
     const nextSentences = [];
@@ -584,16 +716,12 @@
     const nextBlocks = [];
     let started = false;
 
-    for (const block of collectBlocks(root)) {
+    const entries = collectBlocks(root).map((block) => {
       const lower = block.text.replace(/\s+/g, ' ').trim().toLowerCase();
-      const isBoundary =
-        !!block.el.closest(STOP_CONTAINERS) ||
-        // Only a real control: a paragraph of dialogue that is just "Next!"
-        // must not end the chapter.
-        (isNavLabel(lower) && block.pieces.some((piece) =>
-          piece.node.parentElement && piece.node.parentElement.closest('a, button, [role="button"]'))) ||
-        STOP_PHRASES.some((phrase) => lower.includes(phrase));
+      return { block, lower, boundary: isBoundaryBlock(block, lower) };
+    });
 
+    for (const { block, boundary: isBoundary } of entries.slice(findStart(entries))) {
       if (isBoundary) {
         // These markers sit both above and below the chapter on Royal Road.
         // Above the story they are chrome to skip; below it they are the end.
